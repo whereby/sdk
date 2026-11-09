@@ -42,6 +42,11 @@ function createRtcAnalyticsCustomEvent<T>(parameters: RtcAnalyticsCustomEvent<T>
     return parameters;
 }
 
+const getScreenshareTracks = (state: RootState) =>
+    selectLocalScreenshareStream(state)
+        ?.getTracks()
+        .map((track) => ({ id: track.id, kind: track.kind, label: track.label }));
+
 export const rtcAnalyticsCustomEvents: { [key: string]: RtcAnalyticsCustomEvent } = {
     audioEnabled: createRtcAnalyticsCustomEvent({
         actions: [doEnableAudio.fulfilled],
@@ -67,16 +72,14 @@ export const rtcAnalyticsCustomEvents: { [key: string]: RtcAnalyticsCustomEvent 
     localScreenshareStream: createRtcAnalyticsCustomEvent({
         actions: [doStartScreenshare.fulfilled],
         rtcEventName: "localScreenshareStream",
-        getValue: (state: RootState) =>
-            selectLocalScreenshareStream(state)
-                ?.getTracks()
-                .map((track) => ({ id: track.id, kind: track.kind, label: track.label })),
+        getValue: getScreenshareTracks,
         getOutput: (value) => ({ tracks: value }),
     }),
     localScreenshareStreamStopped: createRtcAnalyticsCustomEvent({
         actions: [stopScreenshare],
         rtcEventName: "localScreenshareStream",
-        getValue: () => () => null,
+        // same value as the start, so it's only sent on a real stop
+        getValue: getScreenshareTracks,
         getOutput: () => ({}),
     }),
     displayName: createRtcAnalyticsCustomEvent({
@@ -256,7 +259,10 @@ export const doRtcAnalyticsCustomEventsInitialize = createAppThunk(() => (dispat
         cpu: 0,
     });
 
-    Object.values(rtcAnalyticsCustomEvents).forEach((rtcCustomEvent) => sendIfChanged(rtcCustomEvent, state, dispatch));
+    // getState() for each, as the two screenshare entries share one reported value
+    Object.values(rtcAnalyticsCustomEvents).forEach((rtcCustomEvent) =>
+        sendIfChanged(rtcCustomEvent, getState(), dispatch),
+    );
 });
 
 startAppListening({
