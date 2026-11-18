@@ -1,12 +1,6 @@
 import { Store as AppStore } from "../../redux/store";
-import {
-    CLIENT_VIEW_CHANGED,
-    CLIENT_VIEW_SPOTLIGHTS_CHANGED,
-    GridEvents,
-    NUMBER_OF_CLIENT_VIEWS_CHANGED,
-    RUNNING_ROOM_INTEGRATIONS_CHANGED,
-} from "./events";
-import { selectGridState } from "./selector";
+import { GridEvents } from "./events";
+import { gridStateDefinition } from "./state";
 import { GridState } from "./types";
 import { doRemoveSpotlight, doSpotlightParticipant, doSwapSpotlightOrder } from "../../redux/slices/spotlights";
 import { doReorderClientViews, doSetClientViewOrder } from "../../redux/slices/roomLayout";
@@ -14,61 +8,26 @@ import { BaseClient } from "../BaseClient";
 import { ClientView, RoomIntegrationSessionView } from "../../redux";
 
 export class GridClient extends BaseClient<GridState, GridEvents> {
-    private clientViewSubscribers = new Set<(clientViews: ClientView[]) => void>();
-    private spotlightedSubscribers = new Set<(spotlighted: ClientView[]) => void>();
-    private numberOfClientViewsSubscribers = new Set<(num: number) => void>();
-    private runningRoomIntegrationsSubscribers = new Set<(sessions: RoomIntegrationSessionView[]) => void>();
-
     constructor(store: AppStore) {
-        super(store);
-    }
-
-    protected handleStateChanges(state: GridState, previousState: GridState): void {
-        if (state.allClientViews !== previousState.allClientViews) {
-            this.clientViewSubscribers.forEach((cb) => cb(state.allClientViews));
-            this.emit(CLIENT_VIEW_CHANGED, state.allClientViews);
-        }
-
-        if (state.spotlightedParticipants !== previousState.spotlightedParticipants) {
-            this.spotlightedSubscribers.forEach((cb) => cb(state.spotlightedParticipants));
-            this.emit(CLIENT_VIEW_SPOTLIGHTS_CHANGED, state.spotlightedParticipants);
-        }
-
-        if (state.numParticipants !== previousState.numParticipants) {
-            this.numberOfClientViewsSubscribers.forEach((cb) => cb(state.numParticipants));
-            this.emit(NUMBER_OF_CLIENT_VIEWS_CHANGED, state.numParticipants);
-        }
-
-        if (state.runningRoomIntegrations !== previousState.runningRoomIntegrations) {
-            this.runningRoomIntegrationsSubscribers.forEach((cb) => cb(state.runningRoomIntegrations));
-            this.emit(RUNNING_ROOM_INTEGRATIONS_CHANGED, state.runningRoomIntegrations);
-        }
-    }
-
-    public getState(): GridState {
-        return selectGridState(this.store.getState());
+        super(store, gridStateDefinition);
     }
 
     /* Subscriptions */
 
     public subscribeClientViews(callback: (clientViews: ClientView[]) => void): () => void {
-        this.clientViewSubscribers.add(callback);
-        return () => this.clientViewSubscribers.delete(callback);
+        return this.subscribeToStateKey("allClientViews", callback);
     }
 
     public subscribeSpotlightedParticipants(callback: (spotlighted: ClientView[]) => void): () => void {
-        this.spotlightedSubscribers.add(callback);
-        return () => this.spotlightedSubscribers.delete(callback);
+        return this.subscribeToStateKey("spotlightedParticipants", callback);
     }
 
     public subscribeNumberOfClientViews(callback: (num: number) => void): () => void {
-        this.numberOfClientViewsSubscribers.add(callback);
-        return () => this.numberOfClientViewsSubscribers.delete(callback);
+        return this.subscribeToStateKey("numParticipants", callback);
     }
 
     public subscribeRunningRoomIntegrations(callback: (sessions: RoomIntegrationSessionView[]) => void): () => void {
-        this.runningRoomIntegrationsSubscribers.add(callback);
-        return () => this.runningRoomIntegrationsSubscribers.delete(callback);
+        return this.subscribeToStateKey("runningRoomIntegrations", callback);
     }
 
     /* Actions */
@@ -103,14 +62,5 @@ export class GridClient extends BaseClient<GridState, GridEvents> {
             throw new TypeError("swapSpotlightOrder expects { id, targetId } with string client view ids");
         }
         this.store.dispatch(doSwapSpotlightOrder({ id, targetId }));
-    }
-
-    public destroy() {
-        super.destroy();
-        this.clientViewSubscribers.clear();
-        this.spotlightedSubscribers.clear();
-        this.numberOfClientViewsSubscribers.clear();
-        this.runningRoomIntegrationsSubscribers.clear();
-        this.removeAllListeners();
     }
 }
