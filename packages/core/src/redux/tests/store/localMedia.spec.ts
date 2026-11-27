@@ -132,7 +132,6 @@ describe("actions", () => {
                     stream: existingStream,
                     onDeviceChange: expect.any(Function),
                     microphoneEnabled: true,
-                    currentCameraDeviceId: null,
                     currentMicrophoneDeviceId: audioDevice.deviceId,
                 });
             });
