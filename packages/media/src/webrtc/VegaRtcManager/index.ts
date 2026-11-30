@@ -630,10 +630,10 @@ export default class VegaRtcManager implements RtcManager {
                 mediaPromises.push(this._internalSendScreenAudio());
 
             await Promise.all(mediaPromises);
-        } catch (error) {
+        } catch (error: any) {
             logger.error("_join() [error:%o]", error);
             this.analytics.vegaJoinFailed++;
-            rtcStats.sendEvent("VegaJoinFailed", { error });
+            rtcStats.sendEvent("VegaJoinFailed", { errorName: error?.name, errorMessage: error?.message });
             // TODO: handle this error, rejoin?
         }
     }
@@ -946,9 +946,9 @@ export default class VegaRtcManager implements RtcManager {
 
             if (this._micTrack !== this._micProducer.track) await this._replaceMicTrack();
             if (this._micPaused !== this._micProducer.paused) this._pauseResumeMic();
-        } catch (error) {
+        } catch (error: any) {
             this.analytics.vegaMicProducerFailed++;
-            rtcStats.sendEvent("VegaMicProducerFailed", { error });
+            rtcStats.sendEvent("VegaMicProducerFailed", { errorName: error?.name, errorMessage: error?.message });
             logger.error("micProducer failed:%o", error);
         } finally {
             this._isCreatingMicProducer = false;
@@ -1211,9 +1211,12 @@ export default class VegaRtcManager implements RtcManager {
                     this._replaceWebcamTrack();
                 }
                 if (this._webcamPaused !== this._webcamProducer.paused) this._pauseResumeWebcam();
-            } catch (error) {
+            } catch (error: any) {
                 this.analytics.vegaWebcamProducerFailed++;
-                rtcStats.sendEvent("VegaWebcamProducerFailed", { error });
+                rtcStats.sendEvent("VegaWebcamProducerFailed", {
+                    errorName: error?.name,
+                    errorMessage: error?.message,
+                });
                 logger.error("webcamProducer failed:%o", error);
             } finally {
                 this._webcamProducerPromise = null;
@@ -1337,9 +1340,12 @@ export default class VegaRtcManager implements RtcManager {
 
                 // Has someone replaced the track?
                 if (this._screenVideoTrack !== this._screenVideoProducer.track) await this._replaceScreenVideoTrack();
-            } catch (error) {
+            } catch (error: any) {
                 this.analytics.vegaScreenVideoProducerFailed++;
-                rtcStats.sendEvent("VegaScreenVideoProducerFailed", { error });
+                rtcStats.sendEvent("VegaScreenVideoProducerFailed", {
+                    errorName: error?.name,
+                    errorMessage: error?.message,
+                });
                 logger.error("screenVideoProducer failed:%o", error);
             } finally {
                 this._screenVideoProducerPromise = null;
@@ -1418,9 +1424,12 @@ export default class VegaRtcManager implements RtcManager {
 
                 // Has someone replaced the track?
                 if (this._screenAudioTrack !== this._screenAudioProducer.track) await this._replaceScreenAudioTrack();
-            } catch (error) {
+            } catch (error: any) {
                 this.analytics.vegaScreenAudioProducerFailed++;
-                rtcStats.sendEvent("VegaScreenAudioProducerFailed", { error });
+                rtcStats.sendEvent("VegaScreenAudioProducerFailed", {
+                    errorName: error?.name,
+                    errorMessage: error?.message,
+                });
                 logger.error("screenAudioProducer failed:%o", error);
             } finally {
                 this._screenAudioProducerPromise = null;
@@ -2113,9 +2122,13 @@ export default class VegaRtcManager implements RtcManager {
                 throw new Error("No receive transport when attempting to create consumer");
             }
             consumer = await this._receiveTransport.consume(options);
-        } catch (error) {
+        } catch (error: any) {
             this.analytics.vegaConsumerCreationFailed++;
-            rtcStats.sendEvent("VegaConsumerCreationFailed", { producerId: options.producerId, error });
+            rtcStats.sendEvent("VegaConsumerCreationFailed", {
+                producerId: options.producerId,
+                errorName: error?.name,
+                errorMessage: error?.message,
+            });
             throw error;
         }
 
