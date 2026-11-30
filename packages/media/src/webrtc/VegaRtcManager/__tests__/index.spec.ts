@@ -68,38 +68,35 @@ describe("VegaRtcManager", () => {
             });
         });
 
-    let produce: jest.SpyInstance;
-    let producers: MockProducer[];
-
-    const createProducer = ({ track }: { track: MediaStreamTrack }) => {
-        const producer = new MockProducer({ kind: track.kind, track });
-        producers.push(producer);
-        return producer;
-    };
-
     const mockProduce = () => {
-        producers = [];
-        produce = jest.spyOn(mockSendTransport, "produce").mockImplementation(createProducer);
-    };
+        const producers: Record<string, MockProducer[]> = { audio: [], video: [] };
+        const createProducer = ({ track }: { track: MediaStreamTrack }) => {
+            const producer = new MockProducer({ kind: track.kind, track });
+            producers[track.kind].push(producer);
+            return producer;
+        };
+        const produce: jest.SpyInstance = jest.spyOn(mockSendTransport, "produce").mockImplementation(createProducer);
 
-    const findProducers = (kind: string) => producers.filter((producer) => producer.kind === kind);
-
-    // track ids, since Jest can't print the mocked tracks in a failure message
-    const findProducedTrackIds = (kind: string) =>
-        produce.mock.calls
-            .map(([{ track }]) => track)
-            .filter((track) => track.kind === kind)
-            .map((track) => track.id);
-
-    const holdNextProduce = () => {
-        let finish: () => void = () => {};
-        produce.mockImplementationOnce(
-            (options: { track: MediaStreamTrack }) =>
-                new Promise((resolve) => {
-                    finish = () => resolve(createProducer(options));
-                }),
-        );
-        return () => finish();
+        return {
+            produce,
+            producers,
+            // track ids, since Jest can't print the mocked tracks in a failure message
+            findProducedTrackIds: (kind: string) =>
+                produce.mock.calls
+                    .map(([{ track }]) => track)
+                    .filter((track) => track.kind === kind)
+                    .map((track) => track.id),
+            holdNextProduce: () => {
+                let finish: () => void = () => {};
+                produce.mockImplementationOnce(
+                    (options: { track: MediaStreamTrack }) =>
+                        new Promise((resolve) => {
+                            finish = () => resolve(createProducer(options));
+                        }),
+                );
+                return () => finish();
+            },
+        };
     };
 
     const joinRoomWith = async (tracks: MediaStreamTrack[]) => {
@@ -342,15 +339,12 @@ describe("VegaRtcManager", () => {
 
         const createMicTrack = () => helpers.createMockedMediaStreamTrack({ kind: "audio" });
 
-        beforeEach(() => {
-            mockProduce();
-        });
-
         afterEach(() => {
             sfuWebsocketServer.close();
         });
 
         it("sends a live mic when joining", async () => {
+            const { findProducedTrackIds } = mockProduce();
             const micTrack = createMicTrack();
 
             await joinRoom(micTrack);
@@ -359,6 +353,7 @@ describe("VegaRtcManager", () => {
         });
 
         it("doesn't send an ended mic when joining", async () => {
+            const { findProducedTrackIds } = mockProduce();
             const micTrack = createMicTrack();
             micTrack.stop();
 
@@ -368,6 +363,7 @@ describe("VegaRtcManager", () => {
         });
 
         it("sends a live mic handed over after an ended one", async () => {
+            const { findProducedTrackIds } = mockProduce();
             const endedTrack = createMicTrack();
             endedTrack.stop();
             const liveTrack = createMicTrack();
@@ -379,6 +375,7 @@ describe("VegaRtcManager", () => {
         });
 
         it("replaces the track on the mic producer instead of creating another one", async () => {
+            const { findProducedTrackIds, producers } = mockProduce();
             const firstTrack = createMicTrack();
             const secondTrack = createMicTrack();
             await joinRoom();
@@ -387,10 +384,11 @@ describe("VegaRtcManager", () => {
             await rtcManager.replaceTrack(firstTrack, secondTrack);
 
             expect(findProducedTrackIds("audio")).toEqual([firstTrack.id]);
-            expect(findProducers("audio")[0].track.id).toBe(secondTrack.id);
+            expect(producers.audio[0].track.id).toBe(secondTrack.id);
         });
 
         it("swaps in a mic handed over while the mic producer is being created", async () => {
+            const { holdNextProduce, findProducedTrackIds, producers } = mockProduce();
             const firstTrack = createMicTrack();
             const secondTrack = createMicTrack();
             await joinRoom();
@@ -402,10 +400,11 @@ describe("VegaRtcManager", () => {
             await sending;
 
             expect(findProducedTrackIds("audio")).toEqual([firstTrack.id]);
-            expect(findProducers("audio")[0].track.id).toBe(secondTrack.id);
+            expect(producers.audio[0].track.id).toBe(secondTrack.id);
         });
 
         it("creates the mic producer paused when the mic was muted before", async () => {
+            const { produce, producers } = mockProduce();
             const micTrack = createMicTrack();
             await joinRoom();
             rtcManager.stopOrResumeAudio({ enable: false });
@@ -413,10 +412,11 @@ describe("VegaRtcManager", () => {
             await rtcManager.replaceTrack(null, micTrack);
 
             expect(produce.mock.calls.at(-1)[0].appData.paused).toBe(true);
-            expect(findProducers("audio")[0].paused).toBe(true);
+            expect(producers.audio[0].paused).toBe(true);
         });
 
         it("pauses the mic producer when the mic is muted while it is being created", async () => {
+            const { holdNextProduce, producers } = mockProduce();
             const micTrack = createMicTrack();
             await joinRoom();
             const message = jest.spyOn(rtcManager._vegaConnection!, "message");
@@ -427,11 +427,12 @@ describe("VegaRtcManager", () => {
             finishProduce();
             await sending;
 
-            expect(findProducers("audio")[0].paused).toBe(true);
-            expect(message).toHaveBeenCalledWith("pauseProducers", { producerIds: [findProducers("audio")[0].id] });
+            expect(producers.audio[0].paused).toBe(true);
+            expect(message).toHaveBeenCalledWith("pauseProducers", { producerIds: [producers.audio[0].id] });
         });
 
         it("resumes the mic producer when the mic is unmuted while it is being created", async () => {
+            const { holdNextProduce, producers } = mockProduce();
             const micTrack = createMicTrack();
             await joinRoom();
             rtcManager.stopOrResumeAudio({ enable: false });
@@ -443,11 +444,12 @@ describe("VegaRtcManager", () => {
             finishProduce();
             await sending;
 
-            expect(findProducers("audio")[0].paused).toBe(false);
-            expect(message).toHaveBeenCalledWith("resumeProducers", { producerIds: [findProducers("audio")[0].id] });
+            expect(producers.audio[0].paused).toBe(false);
+            expect(message).toHaveBeenCalledWith("resumeProducers", { producerIds: [producers.audio[0].id] });
         });
 
         it("pauses and resumes the mic producer when the mic is muted and unmuted", async () => {
+            const { producers } = mockProduce();
             const micTrack = createMicTrack();
             await joinRoom();
             await rtcManager.replaceTrack(null, micTrack);
@@ -457,13 +459,14 @@ describe("VegaRtcManager", () => {
             rtcManager.stopOrResumeAudio({ enable: true });
 
             expect(message.mock.calls).toEqual([
-                ["pauseProducers", { producerIds: [findProducers("audio")[0].id] }],
-                ["resumeProducers", { producerIds: [findProducers("audio")[0].id] }],
+                ["pauseProducers", { producerIds: [producers.audio[0].id] }],
+                ["resumeProducers", { producerIds: [producers.audio[0].id] }],
             ]);
-            expect(findProducers("audio")[0].paused).toBe(false);
+            expect(producers.audio[0].paused).toBe(false);
         });
 
         it("sends a new mic after creating the mic producer failed", async () => {
+            const { produce, findProducedTrackIds, producers } = mockProduce();
             const firstTrack = createMicTrack();
             const secondTrack = createMicTrack();
             await joinRoom();
@@ -473,7 +476,7 @@ describe("VegaRtcManager", () => {
             await rtcManager.replaceTrack(firstTrack, secondTrack);
 
             expect(findProducedTrackIds("audio")).toEqual([firstTrack.id, secondTrack.id]);
-            expect(findProducers("audio")).toHaveLength(1);
+            expect(producers.audio).toHaveLength(1);
         });
     });
 
@@ -482,15 +485,12 @@ describe("VegaRtcManager", () => {
 
         const createWebcamTrack = () => helpers.createMockedMediaStreamTrack({ kind: "video" });
 
-        beforeEach(() => {
-            mockProduce();
-        });
-
         afterEach(() => {
             sfuWebsocketServer.close();
         });
 
         it("sends a live webcam when joining", async () => {
+            const { findProducedTrackIds } = mockProduce();
             const webcamTrack = createWebcamTrack();
 
             await joinRoom(webcamTrack);
@@ -499,6 +499,7 @@ describe("VegaRtcManager", () => {
         });
 
         it("doesn't send an ended webcam when joining", async () => {
+            const { findProducedTrackIds } = mockProduce();
             const webcamTrack = createWebcamTrack();
             webcamTrack.stop();
 
@@ -508,6 +509,7 @@ describe("VegaRtcManager", () => {
         });
 
         it("sends a live webcam handed over after an ended one", async () => {
+            const { findProducedTrackIds } = mockProduce();
             const endedTrack = createWebcamTrack();
             endedTrack.stop();
             const liveTrack = createWebcamTrack();
@@ -519,6 +521,7 @@ describe("VegaRtcManager", () => {
         });
 
         it("replaces the track on the webcam producer instead of creating another one", async () => {
+            const { findProducedTrackIds, producers } = mockProduce();
             const firstTrack = createWebcamTrack();
             const secondTrack = createWebcamTrack();
             await joinRoom();
@@ -527,10 +530,11 @@ describe("VegaRtcManager", () => {
             await rtcManager.replaceTrack(firstTrack, secondTrack);
 
             expect(findProducedTrackIds("video")).toEqual([firstTrack.id]);
-            expect(findProducers("video")[0].track.id).toBe(secondTrack.id);
+            expect(producers.video[0].track.id).toBe(secondTrack.id);
         });
 
         it("swaps in a webcam handed over while the webcam producer is being created", async () => {
+            const { holdNextProduce, findProducedTrackIds, producers } = mockProduce();
             const firstTrack = createWebcamTrack();
             const secondTrack = createWebcamTrack();
             await joinRoom();
@@ -542,10 +546,11 @@ describe("VegaRtcManager", () => {
             await sending;
 
             expect(findProducedTrackIds("video")).toEqual([firstTrack.id]);
-            expect(findProducers("video")[0].track.id).toBe(secondTrack.id);
+            expect(producers.video[0].track.id).toBe(secondTrack.id);
         });
 
         it("creates the webcam producer paused when the webcam was stopped before", async () => {
+            const { produce, producers } = mockProduce();
             const webcamTrack = createWebcamTrack();
             await joinRoom();
             rtcManager.stopOrResumeVideo({ enable: false });
@@ -553,10 +558,11 @@ describe("VegaRtcManager", () => {
             await rtcManager.replaceTrack(null, webcamTrack);
 
             expect(produce.mock.calls.at(-1)[0].appData.paused).toBe(true);
-            expect(findProducers("video")[0].paused).toBe(true);
+            expect(producers.video[0].paused).toBe(true);
         });
 
         it("pauses the webcam producer when the webcam is stopped while it is being created", async () => {
+            const { holdNextProduce, producers } = mockProduce();
             const webcamTrack = createWebcamTrack();
             await joinRoom();
             const message = jest.spyOn(rtcManager._vegaConnection!, "message");
@@ -567,11 +573,12 @@ describe("VegaRtcManager", () => {
             finishProduce();
             await sending;
 
-            expect(findProducers("video")[0].paused).toBe(true);
-            expect(message).toHaveBeenCalledWith("pauseProducers", { producerIds: [findProducers("video")[0].id] });
+            expect(producers.video[0].paused).toBe(true);
+            expect(message).toHaveBeenCalledWith("pauseProducers", { producerIds: [producers.video[0].id] });
         });
 
         it("resumes the webcam producer when the webcam is resumed while it is being created", async () => {
+            const { holdNextProduce, producers } = mockProduce();
             const webcamTrack = createWebcamTrack();
             await joinRoom();
             rtcManager.stopOrResumeVideo({ enable: false });
@@ -583,11 +590,12 @@ describe("VegaRtcManager", () => {
             finishProduce();
             await sending;
 
-            expect(findProducers("video")[0].paused).toBe(false);
-            expect(message).toHaveBeenCalledWith("resumeProducers", { producerIds: [findProducers("video")[0].id] });
+            expect(producers.video[0].paused).toBe(false);
+            expect(message).toHaveBeenCalledWith("resumeProducers", { producerIds: [producers.video[0].id] });
         });
 
         it("pauses and resumes the webcam producer when the webcam is stopped and resumed", async () => {
+            const { producers } = mockProduce();
             const webcamTrack = createWebcamTrack();
             await joinRoom();
             await rtcManager.replaceTrack(null, webcamTrack);
@@ -597,13 +605,14 @@ describe("VegaRtcManager", () => {
             rtcManager.stopOrResumeVideo({ enable: true });
 
             expect(message.mock.calls).toEqual([
-                ["pauseProducers", { producerIds: [findProducers("video")[0].id] }],
-                ["resumeProducers", { producerIds: [findProducers("video")[0].id] }],
+                ["pauseProducers", { producerIds: [producers.video[0].id] }],
+                ["resumeProducers", { producerIds: [producers.video[0].id] }],
             ]);
-            expect(findProducers("video")[0].paused).toBe(false);
+            expect(producers.video[0].paused).toBe(false);
         });
 
         it("sends a new webcam after creating the webcam producer failed", async () => {
+            const { produce, findProducedTrackIds, producers } = mockProduce();
             const firstTrack = createWebcamTrack();
             const secondTrack = createWebcamTrack();
             await joinRoom();
@@ -613,7 +622,7 @@ describe("VegaRtcManager", () => {
             await rtcManager.replaceTrack(firstTrack, secondTrack);
 
             expect(findProducedTrackIds("video")).toEqual([firstTrack.id, secondTrack.id]);
-            expect(findProducers("video")).toHaveLength(1);
+            expect(producers.video).toHaveLength(1);
         });
     });
 
