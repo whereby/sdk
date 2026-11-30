@@ -143,9 +143,9 @@ export default class VegaRtcManager implements RtcManager {
     _camOutboundSamples: { total: number; congested: number };
     _webcamPaused: any;
     _screenVideoProducer: any;
-    _screenVideoProducerPromise: any;
+    _isCreatingScreenVideoProducer: boolean;
     _screenAudioProducer: any;
-    _screenAudioProducerPromise: any;
+    _isCreatingScreenAudioProducer: boolean;
     _sndTransportIceRestartPromise: any;
     _rcvTransportIceRestartPromise: any;
     _colocation: any;
@@ -237,9 +237,9 @@ export default class VegaRtcManager implements RtcManager {
         this._isCreatingWebcamProducer = false;
         this._webcamPaused = false;
         this._screenVideoProducer = null;
-        this._screenVideoProducerPromise = null;
+        this._isCreatingScreenVideoProducer = false;
         this._screenAudioProducer = null;
-        this._screenAudioProducerPromise = null;
+        this._isCreatingScreenAudioProducer = false;
 
         this._sndTransportIceRestartPromise = null;
         this._rcvTransportIceRestartPromise = null;
@@ -629,14 +629,7 @@ export default class VegaRtcManager implements RtcManager {
 
             await Promise.all([this._createTransport(true), this._createTransport(false)]);
 
-            const mediaPromises = [this._sendMic(), this._sendWebcam()];
-
-            if (this._screenVideoTrack && !this._screenVideoProducer && !this._screenVideoProducerPromise)
-                mediaPromises.push(this._internalSendScreenVideo());
-            if (this._screenAudioTrack && !this._screenAudioProducer && !this._screenAudioProducerPromise)
-                mediaPromises.push(this._internalSendScreenAudio());
-
-            await Promise.all(mediaPromises);
+            await Promise.all([this._sendMic(), this._sendWebcam(), this._sendScreenVideo(), this._sendScreenAudio()]);
         } catch (error: any) {
             logger.error("_join() [error:%o]", error);
             this.analytics.vegaJoinFailed++;
@@ -1268,75 +1261,79 @@ export default class VegaRtcManager implements RtcManager {
         }
     }
 
-    async _internalSendScreenVideo() {
-        logger.info("_internalSendScreenVideo()");
+    async _sendScreenVideo(track?: MediaStreamTrack) {
+        logger.info("_sendScreenVideo() [track:%o]", track);
+        if (track) this._screenVideoTrack = track;
 
-        this._screenVideoProducerPromise = (async () => {
-            try {
-                // Have any of our resources disappeared while we were waiting to be executed?
-                if (!this._screenVideoTrack || !this._sendTransport || this._screenVideoProducer) {
-                    this._screenVideoProducerPromise = null;
-                    return;
-                }
+        if (this._screenVideoProducer) {
+            await this._replaceScreenVideoTrack();
+            return;
+        }
+        if (
+            !this._sendTransport ||
+            this._isCreatingScreenVideoProducer ||
+            this._screenVideoTrack?.readyState !== "live"
+        ) {
+            return;
+        }
 
-                // VP9 + SVC isn't supported for screenshares, so we force VP8
-                const codec = this._features.sfuVp9On
-                    ? this._routerRtpCapabilities?.codecs?.find((codec) => codec.mimeType.match(/vp8/i))
-                    : undefined;
+        this._isCreatingScreenVideoProducer = true;
+        try {
+            // VP9 + SVC isn't supported for screenshares, so we force VP8
+            const codec = this._features.sfuVp9On
+                ? this._routerRtpCapabilities?.codecs?.find((codec) => codec.mimeType.match(/vp8/i))
+                : undefined;
 
-                const producer: Producer<ProducerAppData> = await this._sendTransport.produce({
-                    track: this._screenVideoTrack,
-                    disableTrackOnPause: false,
-                    stopTracks: false,
-                    codec,
-                    ...getMediaSettings(
-                        "video",
-                        true,
-                        // Screenshare doesn't support SVC encoding, so we force VP8
-                        { ...this._features, vp9On: false },
-                        this._getAreTooManyAlreadyPresenting(),
-                    ),
-                    appData: {
-                        streamId: OUTBOUND_SCREEN_OUTBOUND_STREAM_ID,
-                        sourceClientId: this._selfId,
-                        screenShare: true,
-                        source: "screenvideo",
-                        paused: false,
-                    },
-                });
+            const producer: Producer<ProducerAppData> = await this._sendTransport.produce({
+                track: this._screenVideoTrack,
+                disableTrackOnPause: false,
+                stopTracks: false,
+                codec,
+                ...getMediaSettings(
+                    "video",
+                    true,
+                    // Screenshare doesn't support SVC encoding, so we force VP8
+                    { ...this._features, vp9On: false },
+                    this._getAreTooManyAlreadyPresenting(),
+                ),
+                appData: {
+                    streamId: OUTBOUND_SCREEN_OUTBOUND_STREAM_ID,
+                    sourceClientId: this._selfId,
+                    screenShare: true,
+                    source: "screenvideo",
+                    paused: false,
+                },
+            });
 
-                this._screenVideoProducer = producer;
-                this._qualityMonitor.addProducer(this._selfId, producer.id);
-                producer.observer.once("close", () => {
-                    logger.info('screenVideoProducer "close" event');
+            this._screenVideoProducer = producer;
+            this._qualityMonitor.addProducer(this._selfId, producer.id);
+            producer.observer.once("close", () => {
+                logger.info('screenVideoProducer "close" event');
 
-                    if (producer.appData.localClosed)
-                        this._vegaConnection?.message("closeProducers", { producerIds: [producer.id] });
+                if (producer.appData.localClosed)
+                    this._vegaConnection?.message("closeProducers", { producerIds: [producer.id] });
 
-                    this._screenVideoProducer = null;
-                    this._screenVideoProducerPromise = null;
-                    this._qualityMonitor.removeProducer(this._selfId, producer.id);
-                });
+                this._screenVideoProducer = null;
+                this._qualityMonitor.removeProducer(this._selfId, producer.id);
+            });
 
-                // Has someone replaced the track?
-                if (this._screenVideoTrack !== this._screenVideoProducer.track) await this._replaceScreenVideoTrack();
-            } catch (error: any) {
-                this.analytics.vegaScreenVideoProducerFailed++;
-                rtcStats.sendEvent("VegaScreenVideoProducerFailed", {
-                    errorName: error?.name,
-                    errorMessage: error?.message,
-                });
-                logger.error("screenVideoProducer failed:%o", error);
-            } finally {
-                this._screenVideoProducerPromise = null;
+            if (this._screenVideoTrack !== this._screenVideoProducer.track) await this._replaceScreenVideoTrack();
+        } catch (error: any) {
+            this.analytics.vegaScreenVideoProducerFailed++;
+            rtcStats.sendEvent("VegaScreenVideoProducerFailed", {
+                errorName: error?.name,
+                errorMessage: error?.message,
+            });
+            logger.error("screenVideoProducer failed:%o", error);
+        } finally {
+            this._isCreatingScreenVideoProducer = false;
 
-                // Has the track disappeared while we were waiting to be executed?
-                if (!this._screenVideoTrack) {
-                    await this._stopProducer(this._screenVideoProducer);
-                    this._screenVideoProducer = null;
-                }
+            // Has the track disappeared while we were waiting to be executed?
+            if (!this._screenVideoTrack) {
+                this._stopProducer(this._screenVideoProducer);
+                this._screenVideoProducer = null;
             }
-        })();
+        }
     }
 
     async _replaceScreenVideoTrack() {
@@ -1350,77 +1347,67 @@ export default class VegaRtcManager implements RtcManager {
         }
     }
 
-    async _sendScreenVideo(track: MediaStreamTrack) {
-        logger.info("_sendScreenVideo() [track:%o]", track);
+    async _sendScreenAudio(track?: MediaStreamTrack) {
+        logger.info("_sendScreenAudio() [track:%o]", track);
+        if (track) this._screenAudioTrack = track;
 
-        this._screenVideoTrack = track;
-
-        if (this._screenVideoProducer) {
-            return await this._replaceScreenVideoTrack();
-        } else if (this._screenVideoProducerPromise) {
+        if (this._screenAudioProducer) {
+            await this._replaceScreenAudioTrack();
+            return;
+        }
+        if (
+            !this._sendTransport ||
+            this._isCreatingScreenAudioProducer ||
+            this._screenAudioTrack?.readyState !== "live"
+        ) {
             return;
         }
 
-        if (this._sendTransport) return await this._internalSendScreenVideo();
-    }
+        this._isCreatingScreenAudioProducer = true;
+        try {
+            const producer: Producer<ProducerAppData> = await this._sendTransport.produce({
+                track: this._screenAudioTrack,
+                disableTrackOnPause: false,
+                stopTracks: false,
+                ...getMediaSettings("audio", true, { ...this._features, vp9On: this._features.sfuVp9On }),
+                appData: {
+                    streamId: OUTBOUND_SCREEN_OUTBOUND_STREAM_ID,
+                    sourceClientId: this._selfId,
+                    screenShare: true,
+                    source: "screenaudio",
+                    paused: false,
+                },
+            });
 
-    async _internalSendScreenAudio() {
-        logger.info("_internalSendScreenAudio()");
+            this._screenAudioProducer = producer;
+            this._qualityMonitor.addProducer(this._selfId, producer.id);
+            producer.observer.once("close", () => {
+                logger.info('screenAudioProducer "close" event');
 
-        this._screenAudioProducerPromise = (async () => {
-            try {
-                // Have any of our resources disappeared while we were waiting to be executed?
-                if (!this._screenAudioTrack || !this._sendTransport || this._screenAudioProducer) {
-                    this._screenAudioProducerPromise = null;
-                    return;
-                }
+                if (producer.appData.localClosed)
+                    this._vegaConnection?.message("closeProducers", { producerIds: [producer.id] });
 
-                const producer: Producer<ProducerAppData> = await this._sendTransport.produce({
-                    track: this._screenAudioTrack,
-                    disableTrackOnPause: false,
-                    stopTracks: false,
-                    ...getMediaSettings("audio", true, { ...this._features, vp9On: this._features.sfuVp9On }),
-                    appData: {
-                        streamId: OUTBOUND_SCREEN_OUTBOUND_STREAM_ID,
-                        sourceClientId: this._selfId,
-                        screenShare: true,
-                        source: "screenaudio",
-                        paused: false,
-                    },
-                });
+                this._screenAudioProducer = null;
+                this._qualityMonitor.removeProducer(this._selfId, producer.id);
+            });
 
-                this._screenAudioProducer = producer;
-                this._qualityMonitor.addProducer(this._selfId, producer.id);
-                producer.observer.once("close", () => {
-                    logger.info('screenAudioProducer "close" event');
+            if (this._screenAudioTrack !== this._screenAudioProducer.track) await this._replaceScreenAudioTrack();
+        } catch (error: any) {
+            this.analytics.vegaScreenAudioProducerFailed++;
+            rtcStats.sendEvent("VegaScreenAudioProducerFailed", {
+                errorName: error?.name,
+                errorMessage: error?.message,
+            });
+            logger.error("screenAudioProducer failed:%o", error);
+        } finally {
+            this._isCreatingScreenAudioProducer = false;
 
-                    if (producer.appData.localClosed)
-                        this._vegaConnection?.message("closeProducers", { producerIds: [producer.id] });
-
-                    this._screenAudioProducer = null;
-                    this._screenAudioProducerPromise = null;
-                    this._qualityMonitor.removeProducer(this._selfId, producer.id);
-                });
-
-                // Has someone replaced the track?
-                if (this._screenAudioTrack !== this._screenAudioProducer.track) await this._replaceScreenAudioTrack();
-            } catch (error: any) {
-                this.analytics.vegaScreenAudioProducerFailed++;
-                rtcStats.sendEvent("VegaScreenAudioProducerFailed", {
-                    errorName: error?.name,
-                    errorMessage: error?.message,
-                });
-                logger.error("screenAudioProducer failed:%o", error);
-            } finally {
-                this._screenAudioProducerPromise = null;
-
-                // Has the track disappeared while we were waiting to be executed?
-                if (!this._screenAudioTrack) {
-                    await this._stopProducer(this._screenAudioProducer);
-                    this._screenAudioProducer = null;
-                }
+            // Has the track disappeared while we were waiting to be executed?
+            if (!this._screenAudioTrack) {
+                this._stopProducer(this._screenAudioProducer);
+                this._screenAudioProducer = null;
             }
-        })();
+        }
     }
 
     async _replaceScreenAudioTrack() {
@@ -1432,20 +1419,6 @@ export default class VegaRtcManager implements RtcManager {
             await this._screenAudioProducer.replaceTrack({ track: this._screenAudioTrack });
             await this._replaceScreenAudioTrack();
         }
-    }
-
-    async _sendScreenAudio(track: MediaStreamTrack) {
-        logger.info("_sendScreenAudio() [track:%o]", track);
-
-        this._screenAudioTrack = track;
-
-        if (this._screenAudioProducer) {
-            return await this._replaceScreenAudioTrack();
-        } else if (this._screenAudioProducerPromise) {
-            return;
-        }
-
-        if (this._sendTransport) return await this._internalSendScreenAudio();
     }
 
     _stopProducer(producer: Producer) {
