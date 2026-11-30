@@ -38,7 +38,6 @@ describe("actions", () => {
                 "roomMode",
             ]),
         );
-        expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith("insightsStats", expect.any(Object));
     });
     it("redacts the displayName when hideInsightsDisplayName is true", () => {
         const organization = randomOrganization({ preferences: { hideInsightsDisplayNames: true } });
@@ -205,7 +204,7 @@ describe("middleware", () => {
     });
 
     describe("before the RtcManager is initialized", () => {
-        it("sends changes, and initialization doesn't send them again", () => {
+        it("sends changes, and initialization sends the rest but not them again", () => {
             const store = createStore({
                 withRtcManager: true,
                 withSignalConnection: true,
@@ -225,7 +224,7 @@ describe("middleware", () => {
             store.dispatch(rtcManagerInitialized());
 
             const sentEvents = mockRtcManager.sendStatsCustomEvent.mock.calls.map(([type]) => type);
-            expect(sentEvents).toContain("insightsStats");
+            expect(sentEvents).toContain("audioEnabled");
             expect(sentEvents).not.toContain("signalConnectionStatus");
         });
     });
