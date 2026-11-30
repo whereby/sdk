@@ -1,4 +1,4 @@
-import type { DevicePermissionState } from "../../redux";
+import type { DevicePermissionState } from "../../redux/slices/devicePermissions";
 
 export interface LocalMediaState {
     currentCameraDeviceId?: string;
@@ -6,7 +6,8 @@ export interface LocalMediaState {
     currentSpeakerDeviceId?: string;
     cameraDeviceError: unknown;
     cameraDevices: MediaDeviceInfo[];
-    cameraPermission: DevicePermissionState | null;
+    /** Null until the browser has answered. Can change at any time, also during a call. */
+    cameraPermission?: DevicePermissionState | null;
     isCameraEnabled: boolean;
     isMicrophoneEnabled: boolean;
     isSettingCameraDevice: boolean;
@@ -15,7 +16,8 @@ export interface LocalMediaState {
     localStream?: MediaStream;
     microphoneDeviceError: unknown;
     microphoneDevices: MediaDeviceInfo[];
-    microphonePermission: DevicePermissionState | null;
+    /** Null until the browser has answered. Can change at any time, also during a call. */
+    microphonePermission?: DevicePermissionState | null;
     speakerDevices: MediaDeviceInfo[];
     startError: unknown;
 }

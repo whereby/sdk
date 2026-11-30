@@ -5,23 +5,21 @@ import {
     getUpdatedDevices,
     getTrackDeviceIds,
     replaceTracksInStream,
+    type GetUserMediaAttempt,
 } from "@whereby.com/media";
-import { AppThunk, createAppAsyncThunk, createAppThunk } from "../thunk";
-import { RootState } from "../store";
+import { createAppAsyncThunk, createAppThunk } from "../thunk";
+import { AppDispatch, RootState } from "../store";
 import { createReactor, startAppListening } from "../listenerMiddleware";
 import { doAppStart, selectAppInitialMuteStates, selectAppIsActive } from "./app";
 import { debounce } from "../../utils";
 import { signalEvents } from "./signalConnection/actions";
 import { selectRoomConnectionIsRejoining, selectRoomConnectionStatus } from "./roomConnection/selectors";
+import { devicePermissionChanged, getUserMediaAttempted } from "./devicePermissions";
 
 export type LocalMediaOptions = {
     audio: boolean;
     video: boolean;
 };
-
-export type DevicePermissionState = "granted" | "denied" | "prompt";
-
-export type DevicePermissionKind = "camera" | "microphone";
 
 /**
  * Reducer
@@ -35,7 +33,6 @@ export interface LocalMediaState {
     busyDeviceIds: string[];
     cameraDeviceError?: unknown;
     cameraEnabled: boolean;
-    cameraPermission: DevicePermissionState | null;
     /**
      * Device of the camera track we hold, or the one we'll use when the camera is turned on.
      * undefined when the track ended or the device is gone. doSwitchLocalStream needs null for the default device.
@@ -57,7 +54,6 @@ export interface LocalMediaState {
     lowDataMode: boolean;
     microphoneDeviceError?: unknown;
     microphoneEnabled: boolean;
-    microphonePermission: DevicePermissionState | null;
     onDeviceChange?: () => void;
     options?: LocalMediaOptions;
     speakerDeviceError?: unknown;
@@ -70,7 +66,6 @@ export interface LocalMediaState {
 export const initialLocalMediaState: LocalMediaState = {
     busyDeviceIds: [],
     cameraEnabled: false,
-    cameraPermission: null,
     currentSpeakerDeviceId: "default",
     devices: [],
     hdMode: true,
@@ -81,7 +76,6 @@ export const initialLocalMediaState: LocalMediaState = {
     isTogglingCamera: false,
     lowDataMode: false,
     microphoneEnabled: false,
-    microphonePermission: null,
     status: "inactive",
     stream: undefined,
     widescreenMode: true,
@@ -174,16 +168,6 @@ export const localMediaSlice = createSlice({
                 stream: undefined,
             };
         },
-        devicePermissionChanged(
-            state,
-            action: PayloadAction<{ kind: DevicePermissionKind; permission: DevicePermissionState }>,
-        ) {
-            const { kind, permission } = action.payload;
-            return {
-                ...state,
-                [kind === "camera" ? "cameraPermission" : "microphonePermission"]: permission,
-            };
-        },
         localStreamMetadataUpdated(state, action: PayloadAction<ReturnType<typeof getTrackDeviceIds>>) {
             const { audioId, videoId } = action.payload;
             return {
@@ -263,7 +247,7 @@ export const localMediaSlice = createSlice({
                 status: "starting",
             };
         });
-        builder.addCase(doStartLocalMedia.fulfilled, (state, { payload: { stream, onDeviceChange }, meta }) => {
+        builder.addCase(doStartLocalMedia.fulfilled, (state, { payload: { stream, onDeviceChange } }) => {
             let cameraDeviceId = undefined;
             let cameraEnabled = false;
             let microphoneDeviceId = undefined;
@@ -282,8 +266,6 @@ export const localMediaSlice = createSlice({
                 cameraDeviceId = videoTrack.getSettings().deviceId;
             }
 
-            const acquiredStream = !("getTracks" in meta.arg);
-
             return {
                 ...state,
                 stream,
@@ -294,8 +276,6 @@ export const localMediaSlice = createSlice({
                 microphoneEnabled,
                 onDeviceChange,
                 startError: undefined,
-                cameraPermission: acquiredStream && videoTrack ? "granted" : state.cameraPermission,
-                microphonePermission: acquiredStream && audioTrack ? "granted" : state.microphonePermission,
             };
         });
         builder.addCase(doStartLocalMedia.rejected, (state, action) => {
@@ -377,52 +357,25 @@ export const {
     setLocalMediaStream,
     localMediaStopped,
     localStreamMetadataUpdated,
-    devicePermissionChanged,
 } = localMediaSlice.actions;
 
-const toDevicePermissionState = (state: PermissionState): DevicePermissionState =>
-    state === "granted" || state === "denied" ? state : "prompt";
-
-async function queryDevicePermission(kind: DevicePermissionKind): Promise<PermissionStatus | null> {
-    if (typeof navigator === "undefined" || typeof navigator.permissions?.query !== "function") {
-        return null;
-    }
-
+// Every getUserMedia answer says something about permission, which is how it's known on Safari (see devicePermissions).
+async function learnPermissions<T extends { attempts: GetUserMediaAttempt[] }>(
+    dispatch: AppDispatch,
+    request: Promise<T>,
+): Promise<T> {
     try {
-        return await navigator.permissions.query({ name: kind });
-    } catch {
-        return null;
+        const result = await request;
+        dispatch(getUserMediaAttempted({ attempts: result.attempts }));
+        return result;
+    } catch (error) {
+        const attempts = (error as { attempts?: GetUserMediaAttempt[] } | undefined)?.attempts;
+        if (attempts) {
+            dispatch(getUserMediaAttempted({ attempts }));
+        }
+        throw error;
     }
 }
-
-export const doWatchDevicePermissions = (): AppThunk<() => void> => (dispatch) => {
-    let isWatching = true;
-    const stopListeners: (() => void)[] = [];
-
-    (["camera", "microphone"] as const).forEach(async (kind) => {
-        const status = await queryDevicePermission(kind);
-
-        if (!isWatching) {
-            return;
-        }
-
-        dispatch(
-            devicePermissionChanged({ kind, permission: status ? toDevicePermissionState(status.state) : "prompt" }),
-        );
-
-        if (status) {
-            const onChange = () =>
-                dispatch(devicePermissionChanged({ kind, permission: toDevicePermissionState(status.state) }));
-            status.addEventListener("change", onChange);
-            stopListeners.push(() => status.removeEventListener("change", onChange));
-        }
-    });
-
-    return () => {
-        isWatching = false;
-        stopListeners.forEach((stop) => stop());
-    };
-};
 
 export const doToggleCamera = createAppAsyncThunk(
     "localMedia/doToggleCamera",
@@ -619,14 +572,17 @@ export const doSwitchLocalStream = createAppAsyncThunk(
         const before = snapshotTracks(replaceStream);
 
         try {
-            const { replacedTracks } = await getStream(
-                {
-                    ...constraintsOptions,
-                    audioId: audioId === undefined ? false : audioId,
-                    videoId: videoId === undefined ? false : videoId,
-                    type: "exact",
-                },
-                { replaceStream },
+            const { replacedTracks } = await learnPermissions(
+                dispatch,
+                getStream(
+                    {
+                        ...constraintsOptions,
+                        audioId: audioId === undefined ? false : audioId,
+                        videoId: videoId === undefined ? false : videoId,
+                        type: "exact",
+                    },
+                    { replaceStream },
+                ),
             );
 
             const isAudioEnabled = selectIsMicrophoneEnabled(getState());
@@ -690,11 +646,14 @@ export const doStartLocalMedia = createAppAsyncThunk(
 
             const constraintsOptions = selectLocalMediaConstraintsOptions(state);
 
-            const { stream } = await getInitialStream({
-                options: constraintsOptions.options,
-                audioId: payload.audio ? null : false,
-                videoId: payload.video ? null : false,
-            });
+            const { stream } = await learnPermissions(
+                dispatch,
+                getInitialStream({
+                    options: constraintsOptions.options,
+                    audioId: payload.audio ? null : false,
+                    videoId: payload.video ? null : false,
+                }),
+            );
 
             // Before permission the device list has no ids or labels
             await dispatch(doUpdateDeviceList());
@@ -793,8 +752,6 @@ export const doLocalStreamEffect = createAppAsyncThunk(
 /** @deprecated */
 export const selectBusyDeviceIds = (state: RootState) => state.localMedia.busyDeviceIds;
 export const selectCameraDeviceError = (state: RootState) => state.localMedia.cameraDeviceError;
-export const selectCameraPermission = (state: RootState) => state.localMedia.cameraPermission;
-export const selectMicrophonePermission = (state: RootState) => state.localMedia.microphonePermission;
 export const selectCurrentCameraDeviceId = (state: RootState) => state.localMedia.currentCameraDeviceId;
 export const selectCurrentMicrophoneDeviceId = (state: RootState) => state.localMedia.currentMicrophoneDeviceId;
 export const selectCurrentSpeakerDeviceId = (state: RootState) => state.localMedia.currentSpeakerDeviceId;
@@ -1057,6 +1014,30 @@ startAppListening({
         // Since all SDK users are pushed to the main room when the breakout is ended, we mute all microphones
         if (payload.initiatedBy?.active === false) {
             dispatch(toggleMicrophoneEnabled({ enabled: false }));
+        }
+    },
+});
+
+// When the browser reports a device became allowed, for example in its site settings, re-list so its devices get ids
+// and labels. getUserMedia grants are re-listed by doStartLocalMedia and doSwitchLocalStream. Not through
+// doUpdateDeviceList: the devices a grant reveals look newly added, and before joining those get switched to.
+startAppListening({
+    predicate: (action, currentState, previousState) =>
+        devicePermissionChanged.match(action) &&
+        currentState.devicePermissions[action.payload.kind] === "granted" &&
+        previousState.devicePermissions[action.payload.kind] !== "granted",
+    effect: async (_action, { dispatch }) => {
+        if (typeof navigator === "undefined" || typeof navigator.mediaDevices?.enumerateDevices !== "function") {
+            return;
+        }
+
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            if (Array.isArray(devices)) {
+                dispatch(localMediaSlice.actions.setDevices({ devices }));
+            }
+        } catch {
+            // Keep the list we have. The next devicechange re-lists.
         }
     },
 });

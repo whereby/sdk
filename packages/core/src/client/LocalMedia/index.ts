@@ -9,9 +9,8 @@ import {
     setCurrentMicrophoneDeviceId,
     setCurrentSpeakerDeviceId,
     doStopLocalMedia,
-    doWatchDevicePermissions,
 } from "../../redux";
-import type { DevicePermissionState } from "../../redux";
+import { doWatchDevicePermissions, type DevicePermissionState } from "../../redux/slices/devicePermissions";
 import type { Store as AppStore } from "../../redux/store";
 import { selectLocalMediaState } from "./selector";
 import {
@@ -60,7 +59,7 @@ export class LocalMediaClient extends BaseClient<LocalMediaState, LocalMediaEven
 
     constructor(store: AppStore) {
         super(store);
-        this.stopWatchingDevicePermissions = this.store.dispatch(doWatchDevicePermissions());
+        this.stopWatchingDevicePermissions = this.store.dispatch(doWatchDevicePermissions()).stop;
     }
 
     protected handleStateChanges(state: LocalMediaState, previousState: LocalMediaState): void {
@@ -125,13 +124,15 @@ export class LocalMediaClient extends BaseClient<LocalMediaState, LocalMediaEven
         }
 
         if (state.cameraPermission !== previousState.cameraPermission) {
-            this.cameraPermissionSubscribers.forEach((cb) => cb(state.cameraPermission));
-            this.emit(CAMERA_PERMISSION_CHANGED, state.cameraPermission);
+            const permission = state.cameraPermission ?? null;
+            this.cameraPermissionSubscribers.forEach((cb) => cb(permission));
+            this.emit(CAMERA_PERMISSION_CHANGED, permission);
         }
 
         if (state.microphonePermission !== previousState.microphonePermission) {
-            this.microphonePermissionSubscribers.forEach((cb) => cb(state.microphonePermission));
-            this.emit(MICROPHONE_PERMISSION_CHANGED, state.microphonePermission);
+            const permission = state.microphonePermission ?? null;
+            this.microphonePermissionSubscribers.forEach((cb) => cb(permission));
+            this.emit(MICROPHONE_PERMISSION_CHANGED, permission);
         }
 
         if (state.isStarting !== previousState.isStarting) {
