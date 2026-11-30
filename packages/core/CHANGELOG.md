@@ -1,5 +1,14 @@
 # @whereby.com/core
 
+## 1.33.11
+
+### Patch Changes
+
+- e951d37: Get a new microphone on unmute when the muted one ended while an audio effect is on
+- Updated dependencies [537a889]
+  - @whereby.com/media@11.5.7
+  - @whereby.com/audio-denoiser@1.0.45
+
 ## 1.33.10
 
 ### Patch Changes

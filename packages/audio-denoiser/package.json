@@ -1,6 +1,6 @@
 {
     "name": "@whereby.com/audio-denoiser",
-    "version": "1.0.44",
+    "version": "1.0.45",
     "description": "Audio denoiser (noise suppression) for microphone streams",
     "repository": {
         "type": "git",
