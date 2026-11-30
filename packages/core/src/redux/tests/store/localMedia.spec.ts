@@ -951,7 +951,7 @@ describe("actions", () => {
             expect(store.getState().localMedia.currentCameraDeviceId).toBe(thirdCamera.deviceId);
         });
 
-        it("should get a picked microphone when started without one", async () => {
+        it("should get a picked microphone on unmute when started without one", async () => {
             const pickedTrack = createLiveTrack("audio", audioDevice.deviceId);
             const stream = new MockMediaStream([createLiveTrack("video", videoDevice.deviceId)]);
             const store = createStore({
@@ -962,17 +962,19 @@ describe("actions", () => {
                     microphoneEnabled: false,
                 }),
             });
+            store.dispatch(localMediaSlice.setCurrentMicrophoneDeviceId({ deviceId: audioDevice.deviceId }));
             mockedGetUserMedia.mockResolvedValueOnce(new MockMediaStream([pickedTrack]));
 
-            store.dispatch(localMediaSlice.setCurrentMicrophoneDeviceId({ deviceId: audioDevice.deviceId }));
-            await waitForSetDevice(store);
+            store.dispatch(localMediaSlice.toggleMicrophoneEnabled({ enabled: true }));
+            await waitForSwitch(store);
 
             const constraints = mockedGetUserMedia.mock.calls[0][0];
+            expect(mockedGetUserMedia).toHaveBeenCalledTimes(1);
             expect(constraints?.audio).toEqual(expect.objectContaining({ deviceId: { exact: audioDevice.deviceId } }));
             expect(stream.getAudioTracks()).toEqual([pickedTrack]);
         });
 
-        it("should hand a picked microphone to the rtc manager when started without one", async () => {
+        it("should hand a picked microphone to the rtc manager on unmute when started without one", async () => {
             const pickedTrack = createLiveTrack("audio", audioDevice.deviceId);
             const stream = new MockMediaStream([createLiveTrack("video", videoDevice.deviceId)]);
             const store = createStore({
@@ -984,10 +986,11 @@ describe("actions", () => {
                     microphoneEnabled: false,
                 }),
             });
+            store.dispatch(localMediaSlice.setCurrentMicrophoneDeviceId({ deviceId: audioDevice.deviceId }));
             mockedGetUserMedia.mockResolvedValueOnce(new MockMediaStream([pickedTrack]));
 
-            store.dispatch(localMediaSlice.setCurrentMicrophoneDeviceId({ deviceId: audioDevice.deviceId }));
-            await waitForSetDevice(store);
+            store.dispatch(localMediaSlice.toggleMicrophoneEnabled({ enabled: true }));
+            await waitForSwitch(store);
 
             expect(mockRtcManager.replaceTrack).toHaveBeenCalledTimes(1);
             expect(mockRtcManager.replaceTrack).toHaveBeenCalledWith(null, pickedTrack);
@@ -1157,6 +1160,116 @@ describe("actions", () => {
                 expect(constraints?.video).toEqual(expect.objectContaining(expectedVideo));
             },
         );
+    });
+
+    describe("microphone muted", () => {
+        const otherMic = { ...audioDevice, deviceId: "otherAudioDeviceId", label: "Other microphone" };
+        const otherCamera = { ...videoDevice, deviceId: "otherVideoDeviceId", label: "Other camera" };
+        const devices = [audioDevice, otherMic, videoDevice, otherCamera];
+
+        const createStoreWithMicrophoneMuted = () => {
+            const stream = new MockMediaStream([
+                createLiveTrack("audio", audioDevice.deviceId),
+                createLiveTrack("video", videoDevice.deviceId),
+            ]);
+            const store = createStore({
+                initialState: startedLocalMedia({ stream, devices }),
+            });
+            store.dispatch(localMediaSlice.toggleMicrophoneEnabled({ enabled: false }));
+            return { store, stream };
+        };
+
+        const unmute = async (store: ReturnType<typeof createStore>, deviceId: string) => {
+            const track = createLiveTrack("audio", deviceId);
+            mockedGetUserMedia.mockResolvedValueOnce(new MockMediaStream([track]));
+            store.dispatch(localMediaSlice.toggleMicrophoneEnabled({ enabled: true }));
+            await waitForSwitch(store);
+            return track;
+        };
+
+        it("should not ask getUserMedia for a microphone picked while muted", async () => {
+            const { store } = createStoreWithMicrophoneMuted();
+
+            store.dispatch(localMediaSlice.setCurrentMicrophoneDeviceId({ deviceId: otherMic.deviceId }));
+            await waitForSetDevice(store);
+
+            expect(mockedGetUserMedia).not.toHaveBeenCalled();
+            expect(store.getState().localMedia.currentMicrophoneDeviceId).toBe(otherMic.deviceId);
+        });
+
+        it("should get the microphone picked while muted on unmute", async () => {
+            const { store, stream } = createStoreWithMicrophoneMuted();
+            store.dispatch(localMediaSlice.setCurrentMicrophoneDeviceId({ deviceId: otherMic.deviceId }));
+
+            const pickedTrack = await unmute(store, otherMic.deviceId);
+
+            const constraints = mockedGetUserMedia.mock.calls[0]?.[0];
+            expect(mockedGetUserMedia).toHaveBeenCalledTimes(1);
+            expect(constraints?.audio).toEqual(expect.objectContaining({ deviceId: { exact: otherMic.deviceId } }));
+            expect(stream.getAudioTracks()).toEqual([pickedTrack]);
+            expect(pickedTrack.enabled).toBe(true);
+        });
+
+        it.each<[string, (store: ReturnType<typeof createStore>) => Promise<void>]>([
+            [
+                "a microphone is plugged in",
+                async (store) => {
+                    mockedEnumerateDevices.mockResolvedValueOnce([...devices, addedMic]);
+                    await store.dispatch(localMediaSlice.doUpdateDeviceList());
+                },
+            ],
+            [
+                "a camera is picked",
+                async (store) => {
+                    mockedGetUserMedia.mockResolvedValueOnce(
+                        new MockMediaStream([createLiveTrack("video", otherCamera.deviceId)]),
+                    );
+                    store.dispatch(localMediaSlice.setCurrentCameraDeviceId({ deviceId: otherCamera.deviceId }));
+                    await waitForSetDevice(store);
+                },
+            ],
+        ])("should remember a microphone picked while muted when %s", async (_name, trigger) => {
+            const { store } = createStoreWithMicrophoneMuted();
+            store.dispatch(localMediaSlice.setCurrentMicrophoneDeviceId({ deviceId: otherMic.deviceId }));
+            await trigger(store);
+            const microphoneWhileMuted = store.getState().localMedia.currentMicrophoneDeviceId;
+            mockedGetUserMedia.mockClear();
+
+            await unmute(store, otherMic.deviceId);
+
+            const constraints = mockedGetUserMedia.mock.calls[0]?.[0];
+            expect(microphoneWhileMuted).toBe(otherMic.deviceId);
+            expect(mockedGetUserMedia).toHaveBeenCalledTimes(1);
+            expect(constraints?.audio).toEqual(expect.objectContaining({ deviceId: { exact: otherMic.deviceId } }));
+        });
+
+        it("should forget the microphone picked while muted when it's unplugged", async () => {
+            const { store } = createStoreWithMicrophoneMuted();
+            store.dispatch(localMediaSlice.setCurrentMicrophoneDeviceId({ deviceId: otherMic.deviceId }));
+            mockedEnumerateDevices.mockResolvedValueOnce([audioDevice, videoDevice, otherCamera]);
+            await store.dispatch(localMediaSlice.doUpdateDeviceList());
+            const microphoneWhileMuted = store.getState().localMedia.currentMicrophoneDeviceId;
+            mockedGetUserMedia.mockClear();
+
+            await unmute(store, audioDevice.deviceId);
+
+            const constraints = mockedGetUserMedia.mock.calls[0]?.[0];
+            expect(microphoneWhileMuted).not.toBe(otherMic.deviceId);
+            expect(mockedGetUserMedia).toHaveBeenCalledTimes(1);
+            expect(constraints?.audio).not.toHaveProperty("deviceId");
+        });
+
+        it("should keep the muted microphone on unmute when nothing was picked", async () => {
+            const { store, stream } = createStoreWithMicrophoneMuted();
+            const mutedTrack = stream.getAudioTracks()[0];
+
+            store.dispatch(localMediaSlice.toggleMicrophoneEnabled({ enabled: true }));
+            await waitForSwitch(store);
+
+            expect(mockedGetUserMedia).not.toHaveBeenCalled();
+            expect(stream.getAudioTracks()).toEqual([mutedTrack]);
+            expect(mutedTrack.enabled).toBe(true);
+        });
     });
 
     describe("doLocalStreamEffect", () => {

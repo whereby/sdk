@@ -400,8 +400,10 @@ const doToggleMicrophone = createAppAsyncThunk("localMedia/doToggleMicrophone", 
     const enabled = selectIsMicrophoneEnabled(state);
     const audioTrack = stream.getAudioTracks()?.[0];
     const microphoneTrack = selectLocalMediaBeforeEffectTracks(state)?.audio || audioTrack;
-    if (enabled && microphoneTrack?.readyState !== "live") {
-        dispatch(doSwitchLocalStream({ audioId: selectCurrentMicrophoneDeviceId(state) }));
+    const microphoneDeviceId = getDeviceData({ audioTrack: microphoneTrack, devices: selectLocalMediaDevices(state) }).audio
+        .deviceId;
+    if (enabled && (microphoneTrack?.readyState !== "live" || microphoneDeviceId !== selectCurrentMicrophoneDeviceId(state))) {
+        dispatch(doSwitchLocalStream({ audioId: selectCurrentMicrophoneDeviceId(state) ?? null }));
         return;
     }
     if (!audioTrack) {
@@ -912,7 +914,7 @@ startAppListening({
         const oldValue = selectCurrentMicrophoneDeviceId(previousState);
         const newValue = selectCurrentMicrophoneDeviceId(currentState);
         const isReady = selectLocalMediaStatus(previousState) === "started";
-        return isReady && oldValue !== newValue;
+        return isReady && selectIsMicrophoneEnabled(currentState) && oldValue !== newValue;
     },
     effect: (_action, { dispatch }) => {
         dispatch(doSetDevice({ audio: true, video: false }));
@@ -938,10 +940,12 @@ startAppListening({
         if (!stream) return;
 
         const beforeEffectTracks = selectLocalMediaBeforeEffectTracks(state);
+        const isMicrophoneEnabled = selectIsMicrophoneEnabled(state);
         const deviceData = getDeviceData({
-            audioTrack: beforeEffectTracks?.audio || stream.getAudioTracks()[0],
+            audioTrack: isMicrophoneEnabled ? beforeEffectTracks?.audio || stream.getAudioTracks()[0] : null,
             videoTrack: beforeEffectTracks?.video || stream.getVideoTracks()[0],
             devices,
+            lastAudioId: isMicrophoneEnabled ? undefined : selectCurrentMicrophoneDeviceId(state),
             lastVideoId: selectIsCameraEnabled(state) ? undefined : selectCurrentCameraDeviceId(state),
         });
 
