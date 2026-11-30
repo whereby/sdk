@@ -387,7 +387,8 @@ const doToggleMicrophone = createAppAsyncThunk("localMedia/doToggleMicrophone", 
     }
     const enabled = selectIsMicrophoneEnabled(state);
     const audioTrack = stream.getAudioTracks()?.[0];
-    if (enabled && audioTrack?.readyState !== "live") {
+    const microphoneTrack = selectLocalMediaBeforeEffectTracks(state)?.audio || audioTrack;
+    if (enabled && microphoneTrack?.readyState !== "live") {
         dispatch(doSwitchLocalStream({ audioId: selectCurrentMicrophoneDeviceId(state) }));
         return;
     }
@@ -536,10 +537,6 @@ export const doSwitchLocalStream = createAppAsyncThunk(
         }
 
         const beforeEffectTracks = selectLocalMediaBeforeEffectTracks(state);
-        if (audioId !== undefined && beforeEffectTracks?.audio) {
-            beforeEffectTracks.audio.stop();
-            beforeEffectTracks.audio = undefined;
-        }
 
         const before = snapshotTracks(replaceStream);
 

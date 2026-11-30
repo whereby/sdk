@@ -434,6 +434,29 @@ describe("actions", () => {
 
             expect(mockRtcManager.stopOrResumeAudio).toHaveBeenCalledWith({ enable: true });
         });
+
+        it("should get a new microphone on unmute when the one under the audio effect has ended", async () => {
+            const endedMic = createLiveTrack("audio", audioDevice.deviceId);
+            endedMic.readyState = "ended";
+            const effectTrack = createLiveTrack("audio", "");
+            const newMic = createLiveTrack("audio", audioDevice.deviceId);
+            const stream = new MockMediaStream([effectTrack, createLiveTrack("video", videoDevice.deviceId)]);
+            const store = createStore({
+                initialState: startedLocalMedia({
+                    stream,
+                    devices: [audioDevice, videoDevice],
+                    microphoneEnabled: false,
+                    beforeEffectTracks: { audio: endedMic },
+                }),
+            });
+            mockedGetUserMedia.mockResolvedValueOnce(new MockMediaStream([newMic]));
+
+            store.dispatch(localMediaSlice.toggleMicrophoneEnabled({ enabled: true }));
+            await waitForSwitch(store);
+
+            expect(mockedGetUserMedia).toHaveBeenCalledTimes(1);
+            expect(stream.getAudioTracks()).toEqual([newMic]);
+        });
     });
 
     describe("toggleHdModeEnabled", () => {
