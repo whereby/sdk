@@ -17,9 +17,8 @@ import {
     selectMicrophoneDeviceError,
     selectMicrophoneDevices,
     selectSpeakerDevices,
-    selectCameraPermission,
-    selectMicrophonePermission,
 } from "../../redux";
+import { selectCameraPermission, selectMicrophonePermission } from "../../redux/slices/devicePermissions";
 import { LocalMediaState } from "./types";
 
 export const selectLocalMediaState = createSelector(

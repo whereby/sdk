@@ -110,33 +110,61 @@ function MyPreCallUX() {
 ##### Camera and microphone permission
 
 `cameraPermission` and `microphonePermission` in the local media state say
-whether the browser allows each device:
+whether the browser lets the page use each device:
 
-- `"granted"`: allowed. Starting media won't show the browser's prompt.
+- `"granted"`: allowed.
 - `"denied"`: refused.
-- `"prompt"`: not asked yet, so starting media shows the browser's prompt.
-  Browsers that can't report the permission for a device (no Permissions API
-  for camera or microphone) read as `"prompt"`.
-- `null`: the browser hasn't answered yet, which takes a few milliseconds
-  after the client is created.
+- `"prompt"`: not known to be allowed or refused. Usually the browser will
+  ask when media starts, but not always (see below).
+- `null`: the browser hasn't answered yet, a few milliseconds after the client
+  is created.
+
+The values can change at any time, also during a call: when the user changes
+the site's permissions in the browser, and when starting media, turning on the
+camera or switching devices is allowed or refused. When a device becomes
+allowed, the device list is read again, so its devices get their ids and
+labels.
+
+What a browser can tell varies:
+
+- Safari reads `"prompt"` until media has been requested on the page, whatever
+  the site settings say, and doesn't report changes made in its settings. After
+  a refused request it reads `"denied"`.
+- Browsers that can't report the permission for a device read `"prompt"`.
+- A camera or microphone blocked in the operating system's privacy settings
+  can still read `"granted"`.
 
 The state is known before media starts. `useLocalMedia` starts media when it
 mounts, so to check first (for example to explain the browser's prompt before
-showing it), read it from the client you pass to `WherebyProvider`:
+showing it), use the client you pass to `WherebyProvider`. Read the state, then
+subscribe until both values are known:
 
 ```js
 const localMedia = client.getLocalMedia();
 
-const { cameraPermission, microphonePermission } = localMedia.getState();
-
-const unsubscribe = localMedia.subscribeCameraPermission((permission) => {
-    // Called when the camera permission changes
-});
+function whenPermissionsKnown() {
+    return new Promise((resolve) => {
+        const check = () => {
+            const { cameraPermission, microphonePermission } = localMedia.getState();
+            if (cameraPermission !== null && microphonePermission !== null) {
+                unsubscribe?.();
+                resolve({ cameraPermission, microphonePermission });
+                return true;
+            }
+            return false;
+        };
+        let unsubscribe;
+        if (!check()) {
+            unsubscribe = localMedia.subscribe(check);
+        }
+    });
+}
 ```
 
-`subscribeMicrophonePermission` does the same for the microphone, and the
-client also emits `local-media:camera-permission-changed` and
-`local-media:microphone-permission-changed`.
+To follow one device, use `subscribeCameraPermission` or
+`subscribeMicrophonePermission`, or listen for the client's
+`local-media:camera-permission-changed` and
+`local-media:microphone-permission-changed` events.
 
 #### useRoomConnection
 

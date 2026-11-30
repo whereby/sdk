@@ -17,7 +17,7 @@ export const LOCAL_MEDIA_STARTING = "local-media:starting";
 export const LOCAL_STREAM_CHANGED = "local-media:local-stream-changed";
 export const LOCAL_MEDIA_START_ERROR_CHANGED = "local-media:start-error-changed";
 
-import type { DevicePermissionState } from "../../redux";
+import type { DevicePermissionState } from "../../redux/slices/devicePermissions";
 
 export type LocalMediaEvents = {
     [CAMERA_DEVICE_ERROR_CHANGED]: [error: unknown | null];

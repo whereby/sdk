@@ -13,11 +13,23 @@ class MockPermissionStatus extends EventTarget {
     }
 }
 
-const flushPromises = async () => {
-    for (let i = 0; i < 5; i++) {
-        await Promise.resolve();
-    }
-};
+// The way the README tells apps to wait: read the state, then subscribe until both are known.
+const whenPermissionsKnown = (client: LocalMediaClient) =>
+    new Promise<void>((resolve) => {
+        const isKnown = () => {
+            const { cameraPermission, microphonePermission } = client.getState();
+            return cameraPermission != null && microphonePermission != null;
+        };
+        if (isKnown()) {
+            return resolve();
+        }
+        const unsubscribe = client.subscribe(() => {
+            if (isKnown()) {
+                unsubscribe();
+                resolve();
+            }
+        });
+    });
 
 describe("LocalMediaClient", () => {
     let camera: MockPermissionStatus;
@@ -53,7 +65,7 @@ describe("LocalMediaClient", () => {
                 expect.objectContaining({ cameraPermission: null, microphonePermission: null }),
             );
 
-            await flushPromises();
+            await whenPermissionsKnown(client);
 
             expect(client.getState()).toEqual(
                 expect.objectContaining({
@@ -68,7 +80,7 @@ describe("LocalMediaClient", () => {
             createClient();
             const callback = jest.fn();
             const unsubscribe = client.subscribeCameraPermission(callback);
-            await flushPromises();
+            await whenPermissionsKnown(client);
             expect(callback).toHaveBeenCalledWith("prompt");
 
             camera.change("granted");
@@ -83,7 +95,7 @@ describe("LocalMediaClient", () => {
             createClient();
             const callback = jest.fn();
             client.subscribeMicrophonePermission(callback);
-            await flushPromises();
+            await whenPermissionsKnown(client);
 
             microphone.change("denied");
 
@@ -96,7 +108,7 @@ describe("LocalMediaClient", () => {
             ${MICROPHONE_PERMISSION_CHANGED} | ${() => microphone}
         `("emits $event", async ({ event, status }) => {
             createClient();
-            await flushPromises();
+            await whenPermissionsKnown(client);
             const callback = jest.fn();
             client.on(event, callback);
 
@@ -107,7 +119,7 @@ describe("LocalMediaClient", () => {
 
         it("stops following the browser when destroyed", async () => {
             createClient();
-            await flushPromises();
+            await whenPermissionsKnown(client);
             const removeEventListener = jest.spyOn(camera, "removeEventListener");
 
             client.destroy();
