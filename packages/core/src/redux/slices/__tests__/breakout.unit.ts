@@ -5,6 +5,7 @@ import {
     selectBreakoutMoveToMainAt,
 } from "../breakout";
 import { signalEvents } from "../signalConnection";
+import { BreakoutSessionUpdatedEvent } from "@whereby.com/media";
 import { RootState } from "../../store";
 import { randomLocalParticipant, randomSignalClient } from "../../../__mocks__/appMocks";
 
@@ -97,6 +98,29 @@ describe("breakoutSlice", () => {
                     }),
                 );
                 expect(result).toEqual(breakoutConfig);
+            });
+
+            it("should keep the running session when the server replies with an error", () => {
+                const runningSession = breakoutSlice.reducer(
+                    undefined,
+                    signalEvents.breakoutSessionUpdated({
+                        ...breakoutConfig,
+                        startedAt: new Date("2020-01-01T00:00:00.000Z"),
+                        breakoutStartedAt: "2020-01-01T00:00:00.000Z",
+                    }),
+                );
+
+                const result = breakoutSlice.reducer(
+                    runningSession,
+                    signalEvents.breakoutSessionUpdated({
+                        error: "internal_server_error",
+                        data: { code: "ERR", command: "EVAL", args: [] },
+                    } as unknown as BreakoutSessionUpdatedEvent),
+                );
+
+                expect(result).toBe(runningSession);
+                expect(result.groups).toEqual(breakoutConfig.groups);
+                expect(result.startedAt).toEqual(new Date("2020-01-01T00:00:00.000Z"));
             });
         });
     });
