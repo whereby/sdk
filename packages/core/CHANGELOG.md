@@ -1,5 +1,12 @@
 # @whereby.com/core
 
+## 1.33.10
+
+### Patch Changes
+
+- 269dd15: Fix camera switches with a camera effect on, and apply the effect again on the camera we end up with
+- f0a9b26: Report the actual error when starting local media or picking a device fails, and report camera errors when switching or turning on the camera fails
+
 ## 1.33.9
 
 ### Patch Changes
