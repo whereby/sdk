@@ -68,5 +68,36 @@ describe("chatSlice", () => {
                 },
             ]);
         });
+
+        it("signalEvents.chatMessage keeps broadcast and breakoutGroup", () => {
+            const result = chatSlice.reducer(
+                undefined,
+                signalEvents.chatMessage({
+                    id: "messageId",
+                    userId: "userId",
+                    senderId: "senderId",
+                    messageType: "text",
+                    roomName: "roomName",
+                    sig: "sig",
+                    timestamp: "123",
+                    text: "Two minutes left",
+                    broadcast: true,
+                    breakoutGroup: "a",
+                }),
+            );
+
+            expect(result.chatMessages).toEqual([
+                {
+                    id: "messageId",
+                    senderId: "senderId",
+                    timestamp: "123",
+                    text: "Two minutes left",
+                    sig: "sig",
+                    removed: false,
+                    broadcast: true,
+                    breakoutGroup: "a",
+                },
+            ]);
+        });
     });
 });
