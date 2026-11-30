@@ -40,9 +40,9 @@ function createBreakout({
         breakoutNotification: breakoutNotification || null,
         breakoutTimerDuration: breakoutTimerDuration || DEFAULT_BREAKOUT_TIMER_DURATION,
         autoMoveToGroup: autoMoveToGroup || false,
-        moveToGroupGracePeriod: moveToGroupGracePeriod || 10,
+        moveToGroupGracePeriod: moveToGroupGracePeriod ?? 10,
         autoMoveToMain: autoMoveToMain || false,
-        moveToMainGracePeriod: moveToMainGracePeriod || 30,
+        moveToMainGracePeriod: moveToMainGracePeriod ?? 30,
         enforceAssignment: enforceAssignment || false,
         breakoutTimerSetting: breakoutTimerSetting || false,
     };

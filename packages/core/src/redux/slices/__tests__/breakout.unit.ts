@@ -122,6 +122,36 @@ describe("breakoutSlice", () => {
                 expect(result.groups).toEqual(breakoutConfig.groups);
                 expect(result.startedAt).toEqual(new Date("2020-01-01T00:00:00.000Z"));
             });
+
+            it("should keep a grace period of 0", () => {
+                const result = breakoutSlice.reducer(
+                    undefined,
+                    signalEvents.breakoutSessionUpdated({
+                        ...breakoutConfig,
+                        autoMoveToGroup: true,
+                        moveToGroupGracePeriod: 0,
+                        autoMoveToMain: true,
+                        moveToMainGracePeriod: 0,
+                    }),
+                );
+
+                expect(result.moveToGroupGracePeriod).toBe(0);
+                expect(result.moveToMainGracePeriod).toBe(0);
+            });
+
+            it("should default missing grace periods", () => {
+                const result = breakoutSlice.reducer(
+                    undefined,
+                    signalEvents.breakoutSessionUpdated({
+                        ...breakoutConfig,
+                        moveToGroupGracePeriod: null,
+                        moveToMainGracePeriod: undefined,
+                    }),
+                );
+
+                expect(result.moveToGroupGracePeriod).toBe(10);
+                expect(result.moveToMainGracePeriod).toBe(30);
+            });
         });
     });
 
