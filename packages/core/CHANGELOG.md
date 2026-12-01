@@ -1,5 +1,11 @@
 # @whereby.com/core
 
+## 1.33.14
+
+### Patch Changes
+
+- aa0a64e: Send recording and transcribing to rtcstats when they start and stop, instead of only when a participant joins
+
 ## 1.33.13
 
 ### Patch Changes
