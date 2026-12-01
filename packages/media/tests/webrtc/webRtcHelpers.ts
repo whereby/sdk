@@ -1,6 +1,6 @@
-import WS from "jest-websocket-mock";
-
 import { ServerSocket } from "../../src/utils/ServerSocket";
+import type { createVegaConnectionManager } from "../../src/webrtc/VegaConnectionManager";
+import type VegaConnection from "../../src/webrtc/VegaConnection";
 import { SsrcStats, StatsClient, TrackStats, ViewStats } from "../../src/webrtc/stats/types";
 import { IssueCheckData } from "../../src/webrtc/stats/IssueMonitor/issueDetectors";
 jest.mock("../../src/utils/ServerSocket");
@@ -113,8 +113,20 @@ export function getValidRelayCandidatePackage() {
 }
 
 export function createEmitterStub() {
+    const waiters: { eventName: string; resolve: () => void }[] = [];
+    const emit = jest.fn((eventName: string) => {
+        waiters
+            .filter((waiter) => waiter.eventName === eventName)
+            .forEach((waiter) => {
+                waiters.splice(waiters.indexOf(waiter), 1);
+                waiter.resolve();
+            });
+    });
+
     return {
-        emit: jest.fn(),
+        emit,
+        // resolves on the next emit of eventName
+        waitFor: (eventName: string) => new Promise<void>((resolve) => waiters.push({ eventName, resolve })),
     };
 }
 
@@ -218,15 +230,39 @@ export function createMockedInputDevice(
     } as MediaDeviceInfo;
 }
 
+type ProduceOptions = { track: MediaStreamTrack; appData?: any };
+
 export class MockTransport {
     on = jest.fn().mockReturnValue({ on: jest.fn() });
     observer = {
         once: jest.fn(),
     };
-    produce = ({ track }: { track: MediaStreamTrack }) => {
-        return new MockProducer({ kind: track.kind });
+    producers: Record<string, MockProducer[]> = { audio: [], video: [] };
+    createProducer = ({ track }: ProduceOptions) => {
+        const producer = new MockProducer({ kind: track.kind, track });
+        this.producers[track.kind].push(producer);
+        return producer;
     };
+    produce = jest.fn((options: ProduceOptions): any => this.createProducer(options));
     close = jest.fn();
+
+    // track ids, since Jest can't print the mocked tracks in a failure message
+    findProducedTrackIds = (kind: string) =>
+        this.produce.mock.calls
+            .map(([{ track }]) => track)
+            .filter((track) => track.kind === kind)
+            .map((track) => track.id);
+
+    holdNextProduce = () => {
+        let finish: () => void = () => {};
+        this.produce.mockImplementationOnce(
+            (options) =>
+                new Promise((resolve) => {
+                    finish = () => resolve(this.createProducer(options));
+                }),
+        );
+        return () => finish();
+    };
 }
 
 export class MockProducer {
@@ -239,6 +275,11 @@ export class MockProducer {
     }
 
     id = "id";
+    appData: Record<string, unknown> = {};
+    closed = false;
+    close = jest.fn(() => {
+        this.closed = true;
+    });
     resume = jest.fn(() => {
         this.paused = false;
     });
@@ -254,55 +295,50 @@ export class MockProducer {
     });
 }
 
-export const createSfuWebsocketServer = (): {
-    wss: WS;
-    url: string;
-} => {
-    const portsInUse = [];
-    const getPort = (exludePorts: number[]): number => {
-        let port;
-        do {
-            port = Math.floor(Math.random() * 64510) + 1024;
-        } while (exludePorts.includes(port));
-        return port;
+type VegaConnectionManagerConfig = Parameters<typeof createVegaConnectionManager>[0];
+
+// stands in for createVegaConnectionManager, the test decides when the SFU connects
+export function createSfuStub() {
+    let config: VegaConnectionManagerConfig | undefined;
+
+    const connection = {
+        request: jest.fn(async (method: string): Promise<any> => {
+            if (method === "getCapabilities") return { routerRtpCapabilities: {} };
+            if (method === "createTransport") return {};
+            throw new Error(`No answer for ${method}`);
+        }),
+        message: jest.fn(),
+        on: jest.fn(),
+        removeAllListeners: jest.fn(),
+        close: jest.fn(),
     };
 
-    let wss;
-    let port;
-    let url;
-    while (!wss || !url) {
-        try {
-            port = getPort(portsInUse);
-            url = "wss://localhost:" + port;
-            wss = new WS(url);
+    const createConnectionManager = jest.fn((managerConfig: VegaConnectionManagerConfig) => {
+        config = managerConfig;
+        return {
+            connect: jest.fn(),
+            updateHostList: jest.fn(),
+            networkIsUp: jest.fn(),
+            networkIsPossiblyDown: jest.fn(),
+        };
+    });
 
-            wss.on("connection", function connection(socket) {
-                socket.on("message", function message(message) {
-                    const { method, id } = JSON.parse(message.toString());
-                    if (method === "getCapabilities") {
-                        socket.send(JSON.stringify({ response: true, id, ok: true }));
-                    }
-                    if (method === "createTransport") {
-                        socket.send(
-                            JSON.stringify({
-                                id,
-                                ok: true,
-                                response: true,
-                            }),
-                        );
-                    }
-                });
-            });
-        } catch (e) {
-            if (port) portsInUse.push(port);
-            port = undefined;
-        }
-    }
-
-    url = url.split("wss://")[1];
-
-    return { wss, url };
-};
+    return {
+        createConnectionManager,
+        connection,
+        connect: () => {
+            if (!config) throw new Error("The rtc manager hasn't created its connection manager");
+            const info = { host: "sfu.example.com", dc: "dc" } as Parameters<
+                NonNullable<VegaConnectionManagerConfig["onConnected"]>
+            >[1];
+            config.onConnected?.(connection as unknown as VegaConnection, info);
+        },
+        disconnect: () => {
+            if (!config) throw new Error("The rtc manager hasn't created its connection manager");
+            config.onDisconnected?.();
+        },
+    };
+}
 
 export function mockStatsClient(args?: Partial<StatsClient>): StatsClient {
     return {
