@@ -76,7 +76,6 @@
         "@whereby.com/rollup-config": "workspace:*",
         "@whereby.com/tsconfig": "workspace:*",
         "eslint": "catalog:",
-        "jest-websocket-mock": "^2.5.0",
         "prettier": "catalog:",
         "process": "^0.11.10",
         "typescript": "catalog:"

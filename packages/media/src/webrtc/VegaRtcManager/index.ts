@@ -162,6 +162,7 @@ export default class VegaRtcManager implements RtcManager {
     _mediaserverConfigTtlSeconds: any;
     _isConnectingOrConnected: boolean;
     _vegaConnectionManager?: ReturnType<typeof createVegaConnectionManager>;
+    _createConnectionManager: typeof createVegaConnectionManager;
     _networkIsDetectedUpBySignal: boolean;
     _cpuOveruseDetected: boolean;
     // Temporary telemetry: measures how long the SFU WebSocket stays open ("zombie" — alive to the
@@ -172,7 +173,16 @@ export default class VegaRtcManager implements RtcManager {
     };
     analytics: VegaAnalytics;
 
-    constructor({ selfId, room, emitter, serverSocket, webrtcProvider, features, eventClaim }: VegaRtcManagerOptions) {
+    constructor({
+        selfId,
+        room,
+        emitter,
+        serverSocket,
+        webrtcProvider,
+        features,
+        eventClaim,
+        createConnectionManager = createVegaConnectionManager,
+    }: VegaRtcManagerOptions) {
         const { session, iceServers, turnServers, sfuServer, mediaserverConfigTtlSeconds } = room;
 
         this._selfId = selfId;
@@ -180,6 +190,7 @@ export default class VegaRtcManager implements RtcManager {
         this._roomSessionId = session?.id;
         this._emitter = emitter;
         this._serverSocket = serverSocket;
+        this._createConnectionManager = createConnectionManager;
         this._webrtcProvider = webrtcProvider;
         this._features = features || {};
         this._eventClaim = eventClaim;
@@ -512,7 +523,7 @@ export default class VegaRtcManager implements RtcManager {
                 this._features.sfuServerOverrideHost ||
                 this._sfuServer?.url;
 
-            this._vegaConnectionManager = createVegaConnectionManager({
+            this._vegaConnectionManager = this._createConnectionManager({
                 initialHostList: hostList,
                 getUrlForHost: (host) => {
                     const searchParams = new URLSearchParams({
@@ -618,10 +629,7 @@ export default class VegaRtcManager implements RtcManager {
 
             await Promise.all([this._createTransport(true), this._createTransport(false)]);
 
-            this._sendMic();
-            this._sendWebcam();
-
-            const mediaPromises = [];
+            const mediaPromises = [this._sendMic(), this._sendWebcam()];
 
             if (this._screenVideoTrack && !this._screenVideoProducer && !this._screenVideoProducerPromise)
                 mediaPromises.push(this._internalSendScreenVideo());
@@ -634,6 +642,8 @@ export default class VegaRtcManager implements RtcManager {
             this.analytics.vegaJoinFailed++;
             rtcStats.sendEvent("VegaJoinFailed", { errorName: error?.name, errorMessage: error?.message });
             // TODO: handle this error, rejoin?
+        } finally {
+            this._emitToPWA(rtcManagerEvents.SFU_JOIN_FINISHED);
         }
     }
 
