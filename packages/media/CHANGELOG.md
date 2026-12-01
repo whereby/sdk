@@ -1,5 +1,11 @@
 # @whereby.com/media
 
+## 11.5.7
+
+### Patch Changes
+
+- 537a889: Report error name and message in rtcstats when SFU join, producers or consumers fail
+
 ## 11.5.6
 
 ### Patch Changes
