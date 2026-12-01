@@ -629,10 +629,7 @@ export default class VegaRtcManager implements RtcManager {
 
             await Promise.all([this._createTransport(true), this._createTransport(false)]);
 
-            this._sendMic();
-            this._sendWebcam();
-
-            const mediaPromises = [];
+            const mediaPromises = [this._sendMic(), this._sendWebcam()];
 
             if (this._screenVideoTrack && !this._screenVideoProducer && !this._screenVideoProducerPromise)
                 mediaPromises.push(this._internalSendScreenVideo());
@@ -645,6 +642,8 @@ export default class VegaRtcManager implements RtcManager {
             this.analytics.vegaJoinFailed++;
             rtcStats.sendEvent("VegaJoinFailed", { errorName: error?.name, errorMessage: error?.message });
             // TODO: handle this error, rejoin?
+        } finally {
+            this._emitToPWA(rtcManagerEvents.SFU_JOIN_FINISHED);
         }
     }
 
