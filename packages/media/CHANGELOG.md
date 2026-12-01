@@ -1,5 +1,11 @@
 # @whereby.com/media
 
+## 11.5.8
+
+### Patch Changes
+
+- 977a748: Create the webcam producer the same way as the mic in SFU
+
 ## 11.5.7
 
 ### Patch Changes
