@@ -1,5 +1,12 @@
 # @whereby.com/media
 
+## 11.6.0
+
+### Minor Changes
+
+- a1f85a9: Let the SFU rtc manager take its connection manager as an option
+- a1f85a9: Emit sfu_join_finished when a join to the SFU finishes
+
 ## 11.5.8
 
 ### Patch Changes
