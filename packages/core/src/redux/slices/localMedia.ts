@@ -183,6 +183,8 @@ export const localMediaSlice = createSlice({
                 ...state,
                 isSettingCameraDevice: video ? false : state.isSettingCameraDevice,
                 isSettingMicrophoneDevice: audio ? false : state.isSettingMicrophoneDevice,
+                cameraDeviceError: video ? undefined : state.cameraDeviceError,
+                microphoneDeviceError: audio ? undefined : state.microphoneDeviceError,
             };
         });
         builder.addCase(doSetDevice.rejected, (state, action) => {
@@ -201,10 +203,13 @@ export const localMediaSlice = createSlice({
                 isTogglingCamera: true,
             };
         });
-        builder.addCase(doToggleCamera.fulfilled, (state) => {
+        builder.addCase(doToggleCamera.fulfilled, (state, action) => {
             return {
                 ...state,
                 isTogglingCamera: false,
+                cameraDeviceError: action.payload?.changedTracks.some(({ track }) => track.kind === "video")
+                    ? undefined
+                    : state.cameraDeviceError,
             };
         });
         builder.addCase(doToggleCamera.rejected, (state, action) => {
@@ -254,6 +259,7 @@ export const localMediaSlice = createSlice({
                 cameraEnabled,
                 microphoneEnabled,
                 onDeviceChange,
+                startError: undefined,
             };
         });
         builder.addCase(doStartLocalMedia.rejected, (state, action) => {
@@ -269,10 +275,16 @@ export const localMediaSlice = createSlice({
                 isSwitchingStream: true,
             };
         });
-        builder.addCase(doSwitchLocalStream.fulfilled, (state) => {
+        builder.addCase(doSwitchLocalStream.fulfilled, (state, action) => {
             return {
                 ...state,
                 isSwitchingStream: false,
+                cameraDeviceError: action.payload?.changedTracks.some(({ track }) => track.kind === "video")
+                    ? undefined
+                    : state.cameraDeviceError,
+                microphoneDeviceError: action.payload?.changedTracks.some(({ track }) => track.kind === "audio")
+                    ? undefined
+                    : state.microphoneDeviceError,
             };
         });
         builder.addCase(doSwitchLocalStream.rejected, (state, action) => {
