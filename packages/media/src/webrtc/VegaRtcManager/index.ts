@@ -131,7 +131,7 @@ export default class VegaRtcManager implements RtcManager {
     _webcamProducerHighestPreferredLayer: number | undefined;
     _highestPreferredLayerUpdate: Promise<void> | null;
     _highestPreferredLayerUpdatePending: boolean;
-    _webcamProducerPromise: any;
+    _isCreatingWebcamProducer: boolean;
     _preferredLayerSwitchLatencyStats: MetricStats;
     _preferredLayerSwitchWatches: Map<string, { stop: () => void }>;
     _statsSubscription: { stop: () => void } | null;
@@ -223,7 +223,7 @@ export default class VegaRtcManager implements RtcManager {
         this._webcamProducerHighestPreferredLayer = undefined;
         this._highestPreferredLayerUpdate = null;
         this._highestPreferredLayerUpdatePending = false;
-        this._webcamProducerPromise = null;
+        this._isCreatingWebcamProducer = false;
         this._webcamPaused = false;
         this._screenVideoProducer = null;
         this._screenVideoProducerPromise = null;
@@ -619,11 +619,10 @@ export default class VegaRtcManager implements RtcManager {
             await Promise.all([this._createTransport(true), this._createTransport(false)]);
 
             this._sendMic();
+            this._sendWebcam();
 
             const mediaPromises = [];
 
-            if (this._webcamTrack && !this._webcamProducer && !this._webcamProducerPromise)
-                mediaPromises.push(this._internalSendWebcam());
             if (this._screenVideoTrack && !this._screenVideoProducer && !this._screenVideoProducerPromise)
                 mediaPromises.push(this._internalSendScreenVideo());
             if (this._screenAudioTrack && !this._screenAudioProducer && !this._screenAudioProducerPromise)
@@ -1118,131 +1117,116 @@ export default class VegaRtcManager implements RtcManager {
         }
     }
 
-    async _internalSendWebcam() {
-        logger.info("_internalSendWebcam()");
-        if (
-            !this._sendTransport ||
-            this._webcamProducer ||
-            this._webcamProducerPromise ||
-            this._webcamTrack?.readyState !== "live"
-        ) {
+    async _sendWebcam(track?: MediaStreamTrack) {
+        logger.info("_sendWebcam() [track:%o]", track);
+        if (track) this._webcamTrack = track;
+
+        if (this._webcamProducer) {
+            await this._replaceWebcamTrack();
+            return;
+        }
+        if (!this._sendTransport || this._isCreatingWebcamProducer || this._webcamTrack?.readyState !== "live") {
             return;
         }
 
-        this._webcamProducerPromise = (async () => {
-            try {
-                const currentPaused = this._webcamPaused;
+        this._isCreatingWebcamProducer = true;
+        try {
+            const currentPaused = this._webcamPaused;
 
-                if (!this._sendTransport) {
-                    throw new Error("No send transport when attempting to create producer");
-                }
+            const producer: Producer<ProducerAppData> = await this._sendTransport.produce({
+                track: this._webcamTrack,
+                disableTrackOnPause: false,
+                stopTracks: false,
+                ...getMediaSettings("video", false, { ...this._features, vp9On: this._features.sfuVp9On }),
+                appData: {
+                    streamId: OUTBOUND_CAM_OUTBOUND_STREAM_ID,
+                    sourceClientId: this._selfId,
+                    screenShare: false,
+                    source: "webcam",
+                    paused: currentPaused,
+                },
+            });
 
-                const producer: Producer<ProducerAppData> = await this._sendTransport.produce({
-                    track: this._webcamTrack,
-                    disableTrackOnPause: false,
-                    stopTracks: false,
-                    ...getMediaSettings("video", false, { ...this._features, vp9On: this._features.sfuVp9On }),
-                    appData: {
-                        streamId: OUTBOUND_CAM_OUTBOUND_STREAM_ID,
-                        sourceClientId: this._selfId,
-                        screenShare: false,
-                        source: "webcam",
-                        paused: currentPaused,
-                    },
-                });
+            currentPaused ? producer.pause() : producer.resume();
 
-                currentPaused ? producer.pause() : producer.resume();
+            // this adds the cpu watch (detection) if feature is enabled.
+            const cleanUpCpuWatch = !this._features.producerCpuOveruseWatchOff
+                ? addProducerCpuOveruseWatch({
+                      producer,
+                      onOveruse: () => {
+                          rtcStats.sendEvent("producer_cpuoveruse_detected", {});
 
-                // this adds the cpu watch (detection) if feature is enabled.
-                const cleanUpCpuWatch = !this._features.producerCpuOveruseWatchOff
-                    ? addProducerCpuOveruseWatch({
-                          producer,
-                          onOveruse: () => {
-                              rtcStats.sendEvent("producer_cpuoveruse_detected", {});
+                          // we stop monitoring once we detect
+                          cleanUpCpuWatch();
 
-                              // we stop monitoring once we detect
-                              cleanUpCpuWatch();
+                          // mark cpu overuse and sync to apply changes if needed
+                          this._cpuOveruseDetected = true;
+                          this._syncResourceUsage();
+                      },
+                  })
+                : () => {};
 
-                              // mark cpu overuse and sync to apply changes if needed
-                              this._cpuOveruseDetected = true;
-                              this._syncResourceUsage();
-                          },
-                      })
-                    : () => {};
+            this._webcamProducer = producer;
+            if (this._features.sfuHighestPreferredLayerTrackingOn) {
+                const originalWebcamEncodings = producer.rtpSender?.getParameters()?.encodings as
+                    | RtpEncodingParametersWithScalabilityMode[]
+                    | undefined;
+                // only an SVC encoding is reduced through these, simulcast switches whole encodings on and off
+                const svcEncoding = originalWebcamEncodings?.length === 1 ? originalWebcamEncodings[0] : undefined;
+                this._webcamProducerOriginalSvcScalabilityMode = svcEncoding?.scalabilityMode;
+                this._webcamProducerOriginalSvcMaxBitrate = svcEncoding?.maxBitrate;
 
-                this._webcamProducer = producer;
-                if (this._features.sfuHighestPreferredLayerTrackingOn) {
-                    const originalWebcamEncodings = producer.rtpSender?.getParameters()?.encodings as
-                        | RtpEncodingParametersWithScalabilityMode[]
-                        | undefined;
-                    // only an SVC encoding is reduced through these, simulcast switches whole encodings on and off
-                    const svcEncoding = originalWebcamEncodings?.length === 1 ? originalWebcamEncodings[0] : undefined;
-                    this._webcamProducerOriginalSvcScalabilityMode = svcEncoding?.scalabilityMode;
-                    this._webcamProducerOriginalSvcMaxBitrate = svcEncoding?.maxBitrate;
+                this._webcamProducerHighestPreferredLayer = originalWebcamEncodings?.length
+                    ? getInitialHighestPreferredLayer(originalWebcamEncodings)
+                    : undefined;
 
-                    this._webcamProducerHighestPreferredLayer = originalWebcamEncodings?.length
-                        ? getInitialHighestPreferredLayer(originalWebcamEncodings)
-                        : undefined;
-
-                    this._syncWebcamEncoderToHighestPreferredLayer();
-                }
-                this._qualityMonitor.addProducer(this._selfId, producer.id);
-                producer.observer.once("close", () => {
-                    logger.info('webcamProducer "close" event');
-
-                    if (producer.appData.localClosed)
-                        this._vegaConnection?.message("closeProducers", { producerIds: [producer.id] });
-
-                    cleanUpCpuWatch();
-                    this._stopWebcamStatsSubscription();
-
-                    this._webcamProducer = null;
-                    this._webcamProducerOriginalSvcScalabilityMode = undefined;
-                    this._webcamProducerOriginalSvcMaxBitrate = undefined;
-                    this._webcamProducerHighestPreferredLayer = undefined;
-                    this._webcamProducerPromise = null;
-                    this._qualityMonitor.removeProducer(this._selfId, producer.id);
-                });
-                this._startWebcamStatsSubscription();
-
-                // Has someone replaced the track?
-                if (this._webcamTrack && this._webcamTrack !== this._webcamProducer?.track) {
-                    this._webcamProducerPromise = null;
-                    this._replaceWebcamTrack();
-                }
-                if (this._webcamPaused !== this._webcamProducer.paused) this._pauseResumeWebcam();
-            } catch (error: any) {
-                this.analytics.vegaWebcamProducerFailed++;
-                rtcStats.sendEvent("VegaWebcamProducerFailed", {
-                    errorName: error?.name,
-                    errorMessage: error?.message,
-                });
-                logger.error("webcamProducer failed:%o", error);
-            } finally {
-                this._webcamProducerPromise = null;
-
-                // Has the track disappeared while we were waiting to be executed?
-                if (!this._webcamTrack) {
-                    this._stopProducer(this._webcamProducer);
-                    this._webcamProducer = null;
-                    this._webcamProducerOriginalSvcScalabilityMode = undefined;
-                    this._webcamProducerOriginalSvcMaxBitrate = undefined;
-                    this._webcamProducerHighestPreferredLayer = undefined;
-                }
+                this._syncWebcamEncoderToHighestPreferredLayer();
             }
-        })();
+            this._qualityMonitor.addProducer(this._selfId, producer.id);
+            producer.observer.once("close", () => {
+                logger.info('webcamProducer "close" event');
+
+                if (producer.appData.localClosed)
+                    this._vegaConnection?.message("closeProducers", { producerIds: [producer.id] });
+
+                cleanUpCpuWatch();
+                this._stopWebcamStatsSubscription();
+
+                this._webcamProducer = null;
+                this._webcamProducerOriginalSvcScalabilityMode = undefined;
+                this._webcamProducerOriginalSvcMaxBitrate = undefined;
+                this._webcamProducerHighestPreferredLayer = undefined;
+                this._qualityMonitor.removeProducer(this._selfId, producer.id);
+            });
+            this._startWebcamStatsSubscription();
+
+            if (this._webcamTrack !== this._webcamProducer.track) await this._replaceWebcamTrack();
+            if (this._webcamPaused !== this._webcamProducer.paused) this._pauseResumeWebcam();
+        } catch (error: any) {
+            this.analytics.vegaWebcamProducerFailed++;
+            rtcStats.sendEvent("VegaWebcamProducerFailed", {
+                errorName: error?.name,
+                errorMessage: error?.message,
+            });
+            logger.error("webcamProducer failed:%o", error);
+        } finally {
+            this._isCreatingWebcamProducer = false;
+
+            // Has the track disappeared while we were waiting to be executed?
+            if (!this._webcamTrack) {
+                this._stopProducer(this._webcamProducer);
+                this._webcamProducer = null;
+                this._webcamProducerOriginalSvcScalabilityMode = undefined;
+                this._webcamProducerOriginalSvcMaxBitrate = undefined;
+                this._webcamProducerHighestPreferredLayer = undefined;
+            }
+        }
     }
 
     async _replaceWebcamTrack() {
         logger.info("_replaceWebcamTrack()");
-        if (!this._sendTransport || !this._webcamTrack || this._webcamProducerPromise) return;
 
-        // if we attempted to produce an ended track earlier no producer would have been made
-        // so here, later, it will be replaced with a working track, and the producer needs to be created
-        if (!this._webcamProducer) {
-            await this._internalSendWebcam();
-            return;
-        }
+        if (!this._webcamTrack || !this._webcamProducer || this._webcamProducer.closed) return;
 
         if (this._webcamProducer.track !== this._webcamTrack) {
             await this._webcamProducer.replaceTrack({ track: this._webcamTrack });
@@ -1272,20 +1256,6 @@ export default class VegaRtcManager implements RtcManager {
 
             this._pauseResumeWebcam();
         }
-    }
-
-    async _sendWebcam(track: MediaStreamTrack) {
-        logger.info("_sendWebcam() [track:%o]", track);
-
-        this._webcamTrack = track;
-
-        if (this._webcamProducer) {
-            return await this._replaceWebcamTrack();
-        } else if (this._webcamProducerPromise) {
-            return;
-        }
-
-        if (this._sendTransport) return await this._internalSendWebcam();
     }
 
     async _internalSendScreenVideo() {
@@ -1598,8 +1568,7 @@ export default class VegaRtcManager implements RtcManager {
         }
 
         if (track.kind === "video") {
-            this._webcamTrack = track;
-            this._replaceWebcamTrack();
+            return this._sendWebcam(track);
         }
     }
 
