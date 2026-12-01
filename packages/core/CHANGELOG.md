@@ -1,5 +1,14 @@
 # @whereby.com/core
 
+## 1.33.13
+
+### Patch Changes
+
+- Updated dependencies [a1f85a9]
+- Updated dependencies [a1f85a9]
+  - @whereby.com/media@11.6.0
+  - @whereby.com/audio-denoiser@1.0.47
+
 ## 1.33.12
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @whereby.com/react-native-sdk
 
+## 0.9.38
+
+### Patch Changes
+
+- @whereby.com/core@1.33.13
+
 ## 0.9.37
 
 ### Patch Changes
