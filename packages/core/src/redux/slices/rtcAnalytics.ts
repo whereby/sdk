@@ -120,7 +120,7 @@ export const rtcAnalyticsCustomEvents: { [key: string]: RtcAnalyticsCustomEvent 
         getOutput: (value) => ({ status: value }),
     }),
     recording: createRtcAnalyticsCustomEvent({
-        actions: [signalEvents.newClient],
+        actions: [signalEvents.newClient, signalEvents.cloudRecordingStopped],
         rtcEventName: "recording",
         getValue: (state: RootState) => ({
             local: false,
@@ -129,7 +129,7 @@ export const rtcAnalyticsCustomEvents: { [key: string]: RtcAnalyticsCustomEvent 
         getOutput: (value) => value,
     }),
     transcribing: createRtcAnalyticsCustomEvent({
-        actions: [signalEvents.newClient],
+        actions: [signalEvents.liveTranscriptionStarted, signalEvents.liveTranscriptionStopped],
         rtcEventName: "transcribing",
         getValue: (state: RootState) => ({
             local: false,
