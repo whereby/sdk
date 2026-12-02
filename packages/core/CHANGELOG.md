@@ -1,5 +1,11 @@
 # @whereby.com/core
 
+## 1.33.23
+
+### Patch Changes
+
+- 8ad2b90: Send the room's SFU server to rtcstats, or null in a normal (peer-to-peer) room
+
 ## 1.33.22
 
 ### Patch Changes
