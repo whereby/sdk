@@ -36,5 +36,8 @@ jobs:
             - name: Install Dependencies
               run: pnpm install --frozen-lockfile
 
+            - name: Check formatting
+              run: pnpm format:check
+
             - name: Test
               run: pnpm test --cache-dir=.turbo
