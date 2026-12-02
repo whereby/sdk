@@ -1,5 +1,15 @@
 # @whereby.com/react-native-sdk
 
+## 0.9.47
+
+### Patch Changes
+
+- Updated dependencies [cab3549]
+- Updated dependencies [b5db8bd]
+- Updated dependencies [61826e9]
+- Updated dependencies [2099919]
+  - @whereby.com/core@1.33.22
+
 ## 0.9.46
 
 ### Patch Changes
