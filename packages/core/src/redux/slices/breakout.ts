@@ -98,6 +98,12 @@ export const breakoutSlice = createSlice({
             return state;
         });
         builder.addCase(signalEvents.breakoutSessionUpdated, (state, action) => {
+            // The server sends a failed update as an error payload on this event. The session it failed to change is
+            // still running, so keep the state we have.
+            if ("error" in action.payload && action.payload.error) {
+                return state;
+            }
+
             return {
                 ...state,
                 ...createBreakout(action.payload),
