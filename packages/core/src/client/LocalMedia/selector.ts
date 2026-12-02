@@ -36,7 +36,7 @@ export const selectLocalMediaState = createSelector(
     selectMicrophoneDevices,
     selectSpeakerDevices,
     selectLocalMediaStartError,
-    // tracks are added to and removed from the same stream, so recompute when that is done
+    // not in the state, only so subscribers hear about tracks changed in the same stream
     selectIsToggleCamera,
     selectLocalMediaIsSwitchingStream,
     (
