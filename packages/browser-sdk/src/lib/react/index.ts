@@ -43,6 +43,7 @@ export type {
     LocalParticipantQualityReport,
     ChatMessageState as ChatMessage,
     ChatFileShare,
+    ChatMessageMention,
     FileUpload,
     FileShareError,
     JoinRoomErrorNames,

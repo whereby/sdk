@@ -1,4 +1,10 @@
-import { RoleName, ChatFileShare, ChatMessage as SignalChatMessage, KnockResponse } from "@whereby.com/media";
+import {
+    RoleName,
+    ChatFileShare,
+    ChatMessageMention,
+    ChatMessage as SignalChatMessage,
+    KnockResponse,
+} from "@whereby.com/media";
 import { LocalParticipant, RemoteParticipant, Screenshare } from "../../RoomParticipant";
 import {
     RemoteParticipantQualityReport,
@@ -18,6 +24,7 @@ import LiveCaption from "../../api/models/LiveCaption";
 export type {
     RoomJoinedSuccess,
     ChatFileShare,
+    ChatMessageMention,
     KnockResponse,
     KnockResponseSender,
     RoomIntegrationProps,
@@ -84,6 +91,8 @@ export type ChatMessage = Pick<
 > & {
     removed: boolean;
     file?: ChatFileShare;
+    mentions?: ChatMessageMention[];
+    mentionsLocalParticipant: boolean;
 };
 
 export type CloudRecordingState = {
