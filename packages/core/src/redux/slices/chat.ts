@@ -6,7 +6,10 @@ import { signalEvents } from "./signalConnection/actions";
 import { selectSignalConnectionRaw } from "./signalConnection";
 import { selectBreakoutCurrentId } from "./breakout";
 
-export type ChatMessage = Pick<SignalChatMessage, "id" | "senderId" | "parentId" | "timestamp" | "text" | "sig"> & {
+export type ChatMessage = Pick<
+    SignalChatMessage,
+    "id" | "senderId" | "parentId" | "timestamp" | "text" | "sig" | "broadcast" | "breakoutGroup"
+> & {
     removed: boolean;
     file?: ChatFileShare;
 };
@@ -37,6 +40,8 @@ export const chatSlice = createSlice({
                 sig: action.payload.sig,
                 removed: false,
                 ...(action.payload.file && { file: action.payload.file }),
+                ...(action.payload.broadcast && { broadcast: action.payload.broadcast }),
+                ...(action.payload.breakoutGroup && { breakoutGroup: action.payload.breakoutGroup }),
             };
 
             return {

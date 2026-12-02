@@ -78,7 +78,10 @@ export type ScreenshareState = Screenshare;
 
 export type LocalScreenshareStatus = "starting" | "active" | "error";
 
-export type ChatMessage = Pick<SignalChatMessage, "id" | "senderId" | "parentId" | "timestamp" | "text" | "sig"> & {
+export type ChatMessage = Pick<
+    SignalChatMessage,
+    "id" | "senderId" | "parentId" | "timestamp" | "text" | "sig" | "broadcast" | "breakoutGroup"
+> & {
     removed: boolean;
     file?: ChatFileShare;
 };
