@@ -72,6 +72,7 @@ import type {
     LocalParticipantQualityReport,
     ChatFileShare,
     ChatMessage,
+    ChatMessageMention,
     CloudRecordingState,
     FileUpload,
     LiveCaptionsState,
@@ -630,9 +631,11 @@ export class RoomConnectionClient extends BaseClient<RoomConnectionState, RoomCo
      * @param parentId - Optional id of the message this is a reply to.
      * @param isBroadcast - When true and a breakout session is active, the message is broadcast to all
      * breakout groups instead of only the sender's group.
+     * @param mentions - Optional participants mentioned in the message, identified by their participant id
+     * (`clientId`). Write each one in `text` as `@displayName`, which is how Whereby's room app finds and highlights it.
      */
-    public sendChatMessage(text: string, parentId?: string, isBroadcast?: boolean) {
-        this.store.dispatch(doSendChatMessage({ text, parentId, isBroadcast }));
+    public sendChatMessage(text: string, parentId?: string, isBroadcast?: boolean, mentions?: ChatMessageMention[]) {
+        this.store.dispatch(doSendChatMessage({ text, parentId, isBroadcast, mentions }));
     }
 
     /**

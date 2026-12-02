@@ -18,6 +18,38 @@ describe("actions", () => {
 
             expect(mockSignalEmit).toHaveBeenCalledWith("chat_message", { text: "text", parentId: "parent-id" });
         });
+
+        it("should send mentions as clientId and displayName", () => {
+            const store = createStore({ withSignalConnection: true, connectToRoom: true });
+            const frank = { clientId: "client-1", displayName: "Frank", isAudioEnabled: true };
+
+            store.dispatch(doSendChatMessage({ text: "@Frank hi", mentions: [frank] }));
+
+            expect(mockSignalEmit).toHaveBeenCalledWith("chat_message", {
+                text: "@Frank hi",
+                mentions: [{ clientId: "client-1", displayName: "Frank" }],
+            });
+        });
+
+        it("should leave out empty mentions", () => {
+            const store = createStore({ withSignalConnection: true, connectToRoom: true });
+
+            store.dispatch(doSendChatMessage({ text: "text", mentions: [] }));
+
+            expect(mockSignalEmit).toHaveBeenCalledWith("chat_message", { text: "text" });
+        });
+
+        it("should throw on a mention without a clientId", () => {
+            const store = createStore({ withSignalConnection: true, connectToRoom: true });
+            const mentions = [{ displayName: "Frank" }] as unknown as Parameters<
+                typeof doSendChatMessage
+            >[0]["mentions"];
+
+            expect(() => store.dispatch(doSendChatMessage({ text: "@Frank", mentions }))).toThrow(
+                "Each chat message mention needs a clientId and a displayName string",
+            );
+            expect(mockSignalEmit).not.toHaveBeenCalled();
+        });
     });
 
     describe("doRemoveChatMessage", () => {
