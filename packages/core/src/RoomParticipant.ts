@@ -57,12 +57,7 @@ export interface RemoteParticipantData {
     streams: string[];
 }
 
-export type StreamState =
-    | "new_accept"
-    | "to_accept"
-    | "done_accept"
-    | "to_unaccept"
-    | "done_unaccept"
+export type StreamState = "new_accept" | "to_accept" | "done_accept" | "to_unaccept" | "done_unaccept";
 
 interface Stream {
     id: string;

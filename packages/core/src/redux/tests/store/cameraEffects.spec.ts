@@ -276,9 +276,7 @@ describe("cameraEffectsSlice", () => {
             store.dispatch(localMediaSlice.toggleCameraEnabled({ enabled: true }));
             await flushMicrotasks();
 
-            const createEffectStream = jest.mocked(
-                jest.requireMock("@whereby.com/camera-effects").createEffectStream,
-            );
+            const createEffectStream = jest.mocked(jest.requireMock("@whereby.com/camera-effects").createEffectStream);
             const state = store.getState().cameraEffects;
             expect(createEffectStream).toHaveBeenCalled();
             expect(state.isPaused).toBe(false);
