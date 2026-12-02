@@ -2,6 +2,7 @@ import * as React from "react";
 import {
     AppConfig,
     ChatFileShare,
+    ChatMessageMention,
     NotificationsEventEmitter,
     RoomConnectionState,
     RoomIntegrationProps,
@@ -91,7 +92,8 @@ export function useRoomConnection(
         return client.joinRoom();
     }, [client]);
     const sendChatMessage = React.useCallback(
-        (text: string, parentId?: string, isBroadcast?: boolean) => client.sendChatMessage(text, parentId, isBroadcast),
+        (text: string, parentId?: string, isBroadcast?: boolean, mentions?: ChatMessageMention[]) =>
+            client.sendChatMessage(text, parentId, isBroadcast, mentions),
         [client],
     );
     const removeChatMessage = React.useCallback(
