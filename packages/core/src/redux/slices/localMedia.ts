@@ -1,12 +1,19 @@
 import { createSelector, createSlice, isAnyOf, PayloadAction } from "@reduxjs/toolkit";
-import { getStream, getUpdatedDevices, getTrackDeviceIds, replaceTracksInStream } from "@whereby.com/media";
+import {
+    getStream,
+    getUpdatedDevices,
+    getTrackDeviceIds,
+    replaceTracksInStream,
+    type GetUserMediaAttempt,
+} from "@whereby.com/media";
 import { createAppAsyncThunk, createAppThunk } from "../thunk";
-import { RootState } from "../store";
+import { AppDispatch, RootState } from "../store";
 import { createReactor, startAppListening } from "../listenerMiddleware";
 import { doAppStart, selectAppInitialMuteStates, selectAppIsActive } from "./app";
 import { debounce } from "../../utils";
 import { signalEvents } from "./signalConnection/actions";
 import { selectRoomConnectionIsRejoining, selectRoomConnectionStatus } from "./roomConnection/selectors";
+import { getUserMediaAttempted } from "./devicePermissions";
 
 export type LocalMediaOptions = {
     audio: boolean;
@@ -351,9 +358,24 @@ export const {
     localStreamMetadataUpdated,
 } = localMediaSlice.actions;
 
+// Every getUserMedia answer says something about permission, which is how it's known on Safari (see devicePermissions).
+async function getStreamAndLearnPermissions(dispatch: AppDispatch, ...args: Parameters<typeof getStream>) {
+    try {
+        const result = await getStream(...args);
+        dispatch(getUserMediaAttempted({ attempts: result.attempts }));
+        return result;
+    } catch (error) {
+        const attempts = (error as { attempts?: GetUserMediaAttempt[] } | undefined)?.attempts;
+        if (attempts) {
+            dispatch(getUserMediaAttempted({ attempts }));
+        }
+        throw error;
+    }
+}
+
 export const doToggleCamera = createAppAsyncThunk(
     "localMedia/doToggleCamera",
-    async (_, { getState, rejectWithValue }) => {
+    async (_, { getState, dispatch, rejectWithValue }) => {
         const state = getState();
         const stream = selectLocalMediaStream(state);
         if (!stream) {
@@ -372,7 +394,8 @@ export const doToggleCamera = createAppAsyncThunk(
                     // We dont have video track, get new one
                     const constraintsOptions = selectLocalMediaConstraintsOptions(state);
                     const cameraDeviceId = selectCurrentCameraDeviceId(state);
-                    await getStream(
+                    await getStreamAndLearnPermissions(
+                        dispatch,
                         {
                             ...constraintsOptions,
                             audioId: false,
@@ -441,7 +464,7 @@ export const doTriggerLocalStreamRefresh = createAppThunk(() => (dispatch, getSt
 
 export const doSetDevice = createAppAsyncThunk(
     "localMedia/reactSetDevice",
-    async ({ audio, video }: { audio: boolean; video: boolean }, { getState, rejectWithValue }) => {
+    async ({ audio, video }: { audio: boolean; video: boolean }, { getState, dispatch, rejectWithValue }) => {
         try {
             const state = getState();
             const stream = selectLocalMediaStream(state);
@@ -453,7 +476,8 @@ export const doSetDevice = createAppAsyncThunk(
             const constraintsOptions = selectLocalMediaConstraintsOptions(state);
             const before = snapshotTracks(stream);
 
-            const { replacedTracks } = await getStream(
+            const { replacedTracks } = await getStreamAndLearnPermissions(
+                dispatch,
                 {
                     ...constraintsOptions,
                     audioId,
@@ -555,7 +579,7 @@ export const doSwitchLocalStream = createAppAsyncThunk(
     "localMedia/doSwitchLocalStream",
     async (
         { audioId, videoId }: { audioId?: string | null; videoId?: string | null },
-        { getState, rejectWithValue },
+        { dispatch, getState, rejectWithValue },
     ) => {
         const state = getState();
         const replaceStream = selectLocalMediaStream(state);
@@ -570,7 +594,8 @@ export const doSwitchLocalStream = createAppAsyncThunk(
         const before = snapshotTracks(replaceStream);
 
         try {
-            const { replacedTracks } = await getStream(
+            const { replacedTracks } = await getStreamAndLearnPermissions(
+                dispatch,
                 {
                     ...constraintsOptions,
                     audioId: audioId === undefined ? false : audioId,
@@ -635,7 +660,7 @@ export const doStartLocalMedia = createAppAsyncThunk(
 
             const constraintsOptions = selectLocalMediaConstraintsOptions(state);
 
-            const { stream } = await getStream({
+            const { stream } = await getStreamAndLearnPermissions(dispatch, {
                 ...constraintsOptions,
                 audioId: payload.audio,
                 videoId: payload.video,
@@ -1000,6 +1025,32 @@ startAppListening({
         // Since all SDK users are pushed to the main room when the breakout is ended, we mute all microphones
         if (payload.initiatedBy?.active === false) {
             dispatch(toggleMicrophoneEnabled({ enabled: false }));
+        }
+    },
+});
+
+// Before a device is allowed, enumerateDevices gives empty ids and labels for it. Re-list when it becomes allowed, but
+// not through doUpdateDeviceList: the devices a grant reveals look newly added, and before joining those get switched
+// to.
+startAppListening({
+    predicate: (_action, currentState, previousState) =>
+        (["camera", "microphone"] as const).some(
+            (kind) =>
+                currentState.devicePermissions[kind] === "granted" &&
+                previousState.devicePermissions[kind] !== "granted",
+        ),
+    effect: async (_action, { dispatch }) => {
+        if (typeof navigator === "undefined" || typeof navigator.mediaDevices?.enumerateDevices !== "function") {
+            return;
+        }
+
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            if (Array.isArray(devices)) {
+                dispatch(localMediaSlice.actions.setDevices({ devices }));
+            }
+        } catch {
+            // Keep the list we have. The next devicechange re-lists.
         }
     },
 });

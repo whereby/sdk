@@ -72,6 +72,10 @@ const videoModeChanges: [string, () => PayloadAction<{ enabled?: boolean }>, Med
     ["widescreen mode", () => localMediaSlice.toggleWidescreenModeEnabled({ enabled: false }), { aspectRatio: 4 / 3 }],
 ];
 
+// Media is running, so both devices were allowed. Left unknown, a getUserMedia call in the test would mark them
+// allowed and re-read the device list, replacing the list the test set up.
+const devicesAllowed: RootState["devicePermissions"] = { camera: "granted", microphone: "granted" };
+
 const startedLocalMedia = ({
     stream,
     devices,
@@ -99,6 +103,7 @@ const startedLocalMedia = ({
         widescreenMode: true,
         ...overrides,
     },
+    devicePermissions: devicesAllowed,
 });
 
 describe("actions", () => {
@@ -653,6 +658,7 @@ describe("actions", () => {
             const stream = new MockMediaStream([unpluggedTrack]);
             const store = createStore({
                 initialState: {
+                    devicePermissions: devicesAllowed,
                     localMedia: {
                         busyDeviceIds: [],
                         currentCameraDeviceId: dev2.deviceId,

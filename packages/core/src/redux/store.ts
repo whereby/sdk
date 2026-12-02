@@ -30,6 +30,7 @@ import { streamingSlice } from "./slices/streaming";
 import { waitingParticipantsSlice } from "./slices/waitingParticipants";
 import { cameraEffectsSlice } from "./slices/cameraEffects";
 import { audioDenoiserSlice } from "./slices/audioDenoiser";
+import { devicePermissionsSlice } from "./slices/devicePermissions";
 
 const IS_DEV = process.env.REACT_APP_IS_DEV === "true";
 
@@ -43,6 +44,7 @@ const appReducer = combineReducers({
     cloudRecording: cloudRecordingSlice.reducer,
     connectionMonitor: connectionMonitorSlice.reducer,
     deviceCredentials: deviceCredentialsSlice.reducer,
+    devicePermissions: devicePermissionsSlice.reducer,
     fileShare: fileShareSlice.reducer,
     liveCaptions: liveCaptionsSlice.reducer,
     liveTranscription: liveTranscriptionSlice.reducer,
@@ -76,6 +78,7 @@ export const rootReducer: AppReducer = (state, action) => {
                 ...localMediaSlice.getInitialState(),
                 ...state?.localMedia,
             },
+            devicePermissions: state?.devicePermissions ?? devicePermissionsSlice.getInitialState(),
             cameraEffects: {
                 ...cameraEffectsSlice.getInitialState(),
                 ...state?.cameraEffects,
