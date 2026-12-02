@@ -1,5 +1,12 @@
 # @whereby.com/audio-denoiser
 
+## 1.0.49
+
+### Patch Changes
+
+- Updated dependencies [eb6fdf5]
+  - @whereby.com/media@11.6.2
+
 ## 1.0.48
 
 ### Patch Changes

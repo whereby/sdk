@@ -1,5 +1,11 @@
 # @whereby.com/media
 
+## 11.6.2
+
+### Patch Changes
+
+- eb6fdf5: Don't count producer and consumer failures caused by a closed transport in SFU
+
 ## 11.6.1
 
 ### Patch Changes
