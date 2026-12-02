@@ -1,6 +1,12 @@
 build/
 dist/
 node_modules/
+.turbo/
+storybook-static/
+playwright-report/
+test-results/
+apps/nextjs-example/.next/
+pnpm-lock.yaml
 *.css
 *.json
 *.html

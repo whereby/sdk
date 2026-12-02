@@ -66,11 +66,7 @@ const holdGetUserMedia = () => {
     return { called, resolve: (stream: MediaStream) => resolveStream(stream) };
 };
 
-const videoModeChanges: [
-    string,
-    () => PayloadAction<{ enabled?: boolean }>,
-    MediaTrackConstraints,
-][] = [
+const videoModeChanges: [string, () => PayloadAction<{ enabled?: boolean }>, MediaTrackConstraints][] = [
     ["HD mode", () => localMediaSlice.toggleHdModeEnabled({ enabled: false }), { height: 360 }],
     ["low data mode", () => localMediaSlice.toggleLowDataModeEnabled({ enabled: true }), { height: 360 }],
     ["widescreen mode", () => localMediaSlice.toggleWidescreenModeEnabled({ enabled: false }), { aspectRatio: 4 / 3 }],
@@ -1132,15 +1128,18 @@ describe("actions", () => {
             expect(mockedGetUserMedia).toHaveBeenCalledTimes(1);
         });
 
-        it.each(videoModeChanges)("should not ask getUserMedia when %s changes while off", async (_name, modeChange) => {
-            const store = await createStoreWithCameraOff();
-            mockedGetUserMedia.mockClear();
+        it.each(videoModeChanges)(
+            "should not ask getUserMedia when %s changes while off",
+            async (_name, modeChange) => {
+                const store = await createStoreWithCameraOff();
+                mockedGetUserMedia.mockClear();
 
-            store.dispatch(modeChange());
-            await waitForSwitch(store);
+                store.dispatch(modeChange());
+                await waitForSwitch(store);
 
-            expect(mockedGetUserMedia).not.toHaveBeenCalled();
-        });
+                expect(mockedGetUserMedia).not.toHaveBeenCalled();
+            },
+        );
 
         it.each(videoModeChanges)(
             "should get the %s changed while off when turned on",

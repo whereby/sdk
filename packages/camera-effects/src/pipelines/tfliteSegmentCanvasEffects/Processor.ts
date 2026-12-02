@@ -21,7 +21,7 @@ class Processor extends EventEmitter {
         this.params = params;
         this.videoWidth = videoWidth;
         this.videoHeight = videoHeight;
-        this.status = "new"
+        this.status = "new";
 
         // when run in a background thread we override emit
         if (emit) this.emit = emit;
@@ -61,15 +61,15 @@ class Processor extends EventEmitter {
 
         if (this.status === "new") {
             // We have not yet initialized. Update width/height and let init() create the engine.
-            console.warn("Video size updated before engine was initialized.")
+            console.warn("Video size updated before engine was initialized.");
             this.videoWidth = videoWidth;
-            this.videoHeight = videoHeight; 
-            return
+            this.videoHeight = videoHeight;
+            return;
         }
 
         if (this.status === "init") {
             // Initilization is in progress.
-            console.warn("Video size updated while engine was initializating.")
+            console.warn("Video size updated while engine was initializating.");
         }
 
         await this.setupEngine(videoWidth, videoHeight, this.effectCanvas, oldBackgroundFrame);
@@ -79,7 +79,7 @@ class Processor extends EventEmitter {
     // initialize the Processor, loading tensorflow and everything async needed before ready to
     // process images
     async init({ initialBackgroundFrame, useInsertableStreams, effectCanvas }) {
-        this.status = "init"
+        this.status = "init";
         await this.setupEngine(this.videoWidth, this.videoHeight, effectCanvas, initialBackgroundFrame);
 
         if (useInsertableStreams) {
@@ -138,7 +138,7 @@ class Processor extends EventEmitter {
         }
 
         // notify initialization is done
-        this.status = "ready"
+        this.status = "ready";
         this.emit("ready");
     }
 

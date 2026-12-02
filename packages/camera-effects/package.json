@@ -32,8 +32,10 @@
         "build:dev": "REACT_APP_IS_DEV=true rollup -c",
         "build:prod": "REACT_APP_IS_DEV=false rollup -c",
         "clean": "rimraf dist",
-        "lint": "eslint .",
-        "lint:fix": "eslint --fix ."
+        "lint": "eslint src",
+        "lint:fix": "eslint --fix src",
+        "test": "pnpm test:lint",
+        "test:lint": "eslint src"
     },
     "devDependencies": {
         "@rollup/plugin-wasm": "^6.2.2",

@@ -21,6 +21,8 @@
         "test:lint": "turbo test:lint",
         "test:e2e": "turbo test:e2e",
         "test:attw": "turbo test:attw",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
         "clean": "turbo clean && rm -rf dist node_modules .turbo"
     },
     "workspaces": [

@@ -118,9 +118,9 @@ describe("rtcConnectionSlice", () => {
                 it("should accept a spotlighted main room client, so their audio reaches the group", () => {
                     const spotlights = [{ clientId: "id12", streamId: CAMERA_STREAM_ID }];
 
-                    expect(selectStreamsToAccept.resultFunc("ready", [mainRoomClient], "b", spotlights, false)).toEqual([
-                        { clientId: "id12", streamId: CAMERA_STREAM_ID, state: "to_accept" },
-                    ]);
+                    expect(selectStreamsToAccept.resultFunc("ready", [mainRoomClient], "b", spotlights, false)).toEqual(
+                        [{ clientId: "id12", streamId: CAMERA_STREAM_ID, state: "to_accept" }],
+                    );
                 });
 
                 it("should not accept a main room client who is not spotlighted", () => {
