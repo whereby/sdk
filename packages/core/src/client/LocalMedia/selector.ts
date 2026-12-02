@@ -19,8 +19,43 @@ import {
     selectSpeakerDevices,
 } from "../../redux";
 import { LocalMediaState } from "./types";
+import {
+    selectCameraEffectError,
+    selectCameraEffectId,
+    selectIsCameraEffectSwitching,
+} from "../../redux/slices/cameraEffects";
+import {
+    selectAudioDenoiserError,
+    selectAudioDenoiserWanted,
+    selectIsAudioDenoiserSwitching,
+} from "../../redux/slices/audioDenoiser";
+
+const selectLocalMediaEffectsState = createSelector(
+    selectCameraEffectId,
+    selectIsCameraEffectSwitching,
+    selectCameraEffectError,
+    selectAudioDenoiserWanted,
+    selectIsAudioDenoiserSwitching,
+    selectAudioDenoiserError,
+    (
+        cameraEffectId,
+        isSwitchingCameraEffect,
+        cameraEffectError,
+        isAudioDenoiserEnabled,
+        isSwitchingAudioDenoiser,
+        audioDenoiserError,
+    ) => ({
+        cameraEffectId: cameraEffectId ?? null,
+        isSwitchingCameraEffect,
+        cameraEffectError: cameraEffectError ?? null,
+        isAudioDenoiserEnabled,
+        isSwitchingAudioDenoiser,
+        audioDenoiserError: audioDenoiserError ?? null,
+    }),
+);
 
 export const selectLocalMediaState = createSelector(
+    selectLocalMediaEffectsState,
     selectCameraDeviceError,
     selectCameraDevices,
     selectCurrentCameraDeviceId,
@@ -40,6 +75,7 @@ export const selectLocalMediaState = createSelector(
     selectIsToggleCamera,
     selectLocalMediaIsSwitchingStream,
     (
+        effects,
         cameraDeviceError,
         cameraDevices,
         currentCameraDeviceId,
@@ -57,6 +93,7 @@ export const selectLocalMediaState = createSelector(
         startError,
     ) => {
         const state: LocalMediaState = {
+            ...effects,
             cameraDeviceError,
             cameraDevices,
             currentCameraDeviceId,

@@ -33,6 +33,8 @@ import {
 import type { LocalMediaState } from "./types";
 import type { LocalMediaOptions } from "../../redux";
 import { BaseClient } from "../BaseClient";
+import { doCameraEffectsSwitchPreset } from "../../redux/slices/cameraEffects";
+import { doAudioDenoiserDisable, doAudioDenoiserEnable } from "../../redux/slices/audioDenoiser";
 
 export class LocalMediaClient extends BaseClient<LocalMediaState, LocalMediaEvents> {
     private cameraDeviceErrorSubscribers = new Set<(error: unknown | null) => void>();
@@ -268,6 +270,41 @@ export class LocalMediaClient extends BaseClient<LocalMediaState, LocalMediaEven
 
     public stopMedia() {
         return this.store.dispatch(doStopLocalMedia());
+    }
+
+    /**
+     * Turn on a camera effect, such as "blur". Rejects if the effect fails or this browser can't run it
+     * (see `getUsableCameraEffectPresets`). With the camera off, the effect starts when the camera is turned on.
+     * @param effectId - A preset id from `getUsableCameraEffectPresets`.
+     */
+    public async switchCameraEffect(effectId: string): Promise<void> {
+        await this.store.dispatch(doCameraEffectsSwitchPreset({ effectId })).unwrap();
+    }
+
+    /**
+     * Replace the camera background with an image. Rejects like `switchCameraEffect`.
+     * @param imageUrl - A base64 encoded image, or a URL the browser can load.
+     */
+    public async switchCameraEffectCustom(imageUrl: string): Promise<void> {
+        await this.store
+            .dispatch(doCameraEffectsSwitchPreset({ effectId: "image-custom", backgroundUrl: imageUrl }))
+            .unwrap();
+    }
+
+    public async clearCameraEffect(): Promise<void> {
+        await this.store.dispatch(doCameraEffectsSwitchPreset({ effectId: null })).unwrap();
+    }
+
+    /**
+     * Turn on noise reduction for the microphone. Rejects if it fails or this browser can't run it
+     * (see `isAudioDenoiserSupported`). It stays on when the microphone is switched.
+     */
+    public async enableAudioDenoiser(): Promise<void> {
+        await this.store.dispatch(doAudioDenoiserEnable()).unwrap();
+    }
+
+    public async disableAudioDenoiser(): Promise<void> {
+        await this.store.dispatch(doAudioDenoiserDisable()).unwrap();
     }
 
     /**

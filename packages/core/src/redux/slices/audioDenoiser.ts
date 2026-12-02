@@ -41,6 +41,9 @@ export const audioDenoiserSlice = createSlice({
     reducers: {
         audioDenoiserSwitching(state, action: PayloadAction<{ isSwitching: boolean }>) {
             state.isSwitching = action.payload.isSwitching;
+            if (action.payload.isSwitching) {
+                state.error = undefined;
+            }
         },
         audioDenoiserWantedSet(state, action: PayloadAction<{ wanted: boolean }>) {
             state.wanted = action.payload.wanted;
@@ -88,34 +91,39 @@ export const selectIsAudioDenoiserSwitching = (state: RootState) => state.audioD
 export const selectAudioDenoiserEnabled = (state: RootState) => !!state.audioDenoiser.raw.stop;
 export const selectAudioDenoiserError = (state: RootState) => state.audioDenoiser.error;
 
+async function loadAudioDenoiser() {
+    let mod: typeof import("@whereby.com/audio-denoiser");
+    try {
+        mod = await import("@whereby.com/audio-denoiser");
+    } catch {
+        throw new Error(
+            "Failed to load @whereby.com/audio-denoiser. Check your network connection and that the package is resolvable.",
+        );
+    }
+
+    if (!mod.canUse()) {
+        throw new Error("Audio denoiser is not supported in this browser");
+    }
+
+    return mod;
+}
+
 const doAudioDenoiserApply = createAppAsyncThunk(
     "audioDenoiser/apply",
     async (_, { getState, dispatch, rejectWithValue }) => {
         const state = getState();
         if (selectLocalMediaIsSwitchingStream(state)) return;
-
-        const localStream = selectLocalMediaStream(state);
-        if (!localStream?.getAudioTracks()?.[0]) {
-            // No audio input to wrap; nothing to do but stay in "wanted" so we
-            // re-apply once a stream becomes available.
-            return;
-        }
         if (selectAudioDenoiserEnabled(state)) return;
 
         dispatch(audioDenoiserSwitching({ isSwitching: true }));
         try {
-            let mod: typeof import("@whereby.com/audio-denoiser");
-            try {
-                mod = await import("@whereby.com/audio-denoiser");
-            } catch {
-                throw new Error(
-                    "Failed to load @whereby.com/audio-denoiser. Check your network connection and that the package is resolvable.",
-                );
-            }
+            const { applyAudioDenoiser } = await loadAudioDenoiser();
 
-            const { applyAudioDenoiser, canUse } = mod;
-            if (!canUse()) {
-                throw new Error("Audio denoiser is not supported in this browser");
+            const localStream = selectLocalMediaStream(getState());
+            if (!localStream?.getAudioTracks()?.[0]) {
+                // No audio input to wrap; stay "wanted" so we apply it once a stream is available.
+                dispatch(audioDenoiserSwitching({ isSwitching: false }));
+                return;
             }
 
             const handle = await applyAudioDenoiser({
@@ -157,10 +165,19 @@ const doAudioDenoiserTeardown = createAppAsyncThunk("audioDenoiser/teardown", as
     }
 });
 
-export const doAudioDenoiserEnable = createAppAsyncThunk("audioDenoiser/enable", async (_, { dispatch }) => {
-    dispatch(audioDenoiserWantedSet({ wanted: true }));
-    await dispatch(doAudioDenoiserApply());
-});
+export const doAudioDenoiserEnable = createAppAsyncThunk(
+    "audioDenoiser/enable",
+    async (_, { dispatch, rejectWithValue }) => {
+        dispatch(audioDenoiserWantedSet({ wanted: true }));
+        try {
+            await dispatch(doAudioDenoiserApply()).unwrap();
+        } catch (error) {
+            // Show the switch as off again, rather than retrying on every stream switch.
+            dispatch(audioDenoiserWantedSet({ wanted: false }));
+            return rejectWithValue(error);
+        }
+    },
+);
 
 export const doAudioDenoiserDisable = createAppAsyncThunk<void, { keepWanted?: boolean } | undefined>(
     "audioDenoiser/disable",

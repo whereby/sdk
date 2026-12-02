@@ -10,11 +10,16 @@
 
 /**
  * List the camera effect preset ids that are usable in the current environment.
+ * An empty list means camera effects can't run in this browser.
  * The camera effects code is loaded on demand the first time this is called.
  */
 export async function getUsableCameraEffectPresets(): Promise<string[]> {
     const { getUsablePresets } = await import("@whereby.com/camera-effects");
-    return getUsablePresets();
+    // Same check as switching an effect on, which allows Safari with WebGL2.
+    return getUsablePresets({
+        filter: (pipeline, options) => pipeline.canUse(options),
+        options: { allowSafari: true },
+    });
 }
 
 /**

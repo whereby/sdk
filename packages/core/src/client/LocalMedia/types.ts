@@ -14,4 +14,14 @@ export interface LocalMediaState {
     microphoneDevices: MediaDeviceInfo[];
     speakerDevices: MediaDeviceInfo[];
     startError: unknown;
+    /** The camera effect that is on, such as "blur", or null when none is. */
+    cameraEffectId: string | null;
+    isSwitchingCameraEffect: boolean;
+    /** Why the last switch of camera effect failed, until the next switch. */
+    cameraEffectError: unknown;
+    /** Whether noise reduction is on, as asked for. It stays on across device switches. */
+    isAudioDenoiserEnabled: boolean;
+    isSwitchingAudioDenoiser: boolean;
+    /** Why noise reduction last failed, until it's switched again. */
+    audioDenoiserError: unknown;
 }

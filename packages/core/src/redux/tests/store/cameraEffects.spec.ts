@@ -169,6 +169,87 @@ describe("cameraEffectsSlice", () => {
         });
     });
 
+    describe("doCameraEffectsSwitchPreset support and errors", () => {
+        const cameraEffects = jest.requireMock("@whereby.com/camera-effects");
+
+        const storeWithCamera = () =>
+            createStore({
+                initialState: {
+                    localMedia: startedLocalMedia({
+                        stream: new MockMediaStream([createLiveTrack("video", videoDevice.deviceId)]),
+                    }),
+                },
+            });
+
+        it("checks support the way the browser would, allowing Safari", async () => {
+            const store = storeWithCamera();
+
+            await store.dispatch(cameraEffectsSlice.doCameraEffectsSwitchPreset({ effectId: "image-blur" })).unwrap();
+
+            const { filter, options } = cameraEffects.getUsablePresets.mock.calls[0][0];
+            const canUse = jest.fn(() => false);
+            expect(options).toEqual({ allowSafari: true });
+            expect(filter({ canUse }, options)).toBe(false);
+            expect(canUse).toHaveBeenCalledWith({ allowSafari: true });
+            expect(cameraEffects.createEffectStream).toHaveBeenCalled();
+            expect(store.getState().cameraEffects.currentEffectId).toBe("image-blur");
+        });
+
+        it("rejects at once when the browser can't run camera effects", async () => {
+            cameraEffects.getUsablePresets.mockReturnValueOnce([]);
+            const store = storeWithCamera();
+
+            await expect(
+                store.dispatch(cameraEffectsSlice.doCameraEffectsSwitchPreset({ effectId: "image-blur" })).unwrap(),
+            ).rejects.toThrow("Camera effects are not supported in this browser");
+
+            const state = store.getState().cameraEffects;
+            expect(cameraEffects.createEffectStream).not.toHaveBeenCalled();
+            expect(state.currentEffectId).toBeUndefined();
+            expect(state.isSwitching).toBe(false);
+            expect(state.error).toEqual(new Error("Camera effects are not supported in this browser"));
+        });
+
+        it("rejects instead of saving the effect for later when the camera is off and effects can't run", async () => {
+            cameraEffects.getUsablePresets.mockReturnValueOnce([]);
+            const store = createStore({
+                initialState: {
+                    localMedia: startedLocalMedia({ cameraEnabled: false, stream: new MockMediaStream([]) }),
+                },
+            });
+
+            await expect(
+                store.dispatch(cameraEffectsSlice.doCameraEffectsSwitchPreset({ effectId: "image-blur" })).unwrap(),
+            ).rejects.toThrow("Camera effects are not supported in this browser");
+
+            expect(store.getState().cameraEffects.isPaused).toBe(false);
+            expect(store.getState().cameraEffects.currentEffectId).toBeUndefined();
+        });
+
+        it("rejects an unknown preset", async () => {
+            const store = storeWithCamera();
+
+            await expect(
+                store.dispatch(cameraEffectsSlice.doCameraEffectsSwitchPreset({ effectId: "sparkles" })).unwrap(),
+            ).rejects.toThrow("Unknown camera effect preset: sparkles");
+        });
+
+        it("rejects with the error when the effect fails to start, and clears it on the next switch", async () => {
+            const failure = new Error("WebGL context lost");
+            cameraEffects.createEffectStream.mockRejectedValueOnce(failure);
+            const store = storeWithCamera();
+
+            await expect(
+                store.dispatch(cameraEffectsSlice.doCameraEffectsSwitchPreset({ effectId: "image-blur" })).unwrap(),
+            ).rejects.toBe(failure);
+            expect(store.getState().cameraEffects.error).toBe(failure);
+
+            await store.dispatch(cameraEffectsSlice.doCameraEffectsSwitchPreset({ effectId: "image-blur" })).unwrap();
+            expect(store.getState().cameraEffects.error).toBeUndefined();
+            expect(cameraEffectsSlice.selectCameraEffectError(store.getState())).toBeUndefined();
+        });
+    });
+
     describe("doCameraEffectsPause", () => {
         it("stops the pipeline and the source track, and marks the effect paused", async () => {
             const stop = jest.fn();
