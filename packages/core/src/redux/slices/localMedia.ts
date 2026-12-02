@@ -1,5 +1,5 @@
 import { createSelector, createSlice, isAnyOf, PayloadAction } from "@reduxjs/toolkit";
-import { getStream, getUpdatedDevices, getDeviceData, replaceTracksInStream } from "@whereby.com/media";
+import { getStream, getUpdatedDevices, getTrackDeviceIds, replaceTracksInStream } from "@whereby.com/media";
 import { createAppAsyncThunk, createAppThunk } from "../thunk";
 import { RootState } from "../store";
 import { createReactor, startAppListening } from "../listenerMiddleware";
@@ -25,7 +25,15 @@ export interface LocalMediaState {
     busyDeviceIds: string[];
     cameraDeviceError?: unknown;
     cameraEnabled: boolean;
+    /**
+     * Device of the camera track we hold, or the one we'll use when the camera is turned on.
+     * undefined when the track ended or the device is gone. doSwitchLocalStream needs null for the default device.
+     */
     currentCameraDeviceId?: string;
+    /**
+     * Device of the microphone track we hold, or the one we'll use when the microphone is unmuted.
+     * undefined when the track ended or the device is gone. doSwitchLocalStream needs null for the default device.
+     */
     currentMicrophoneDeviceId?: string;
     currentSpeakerDeviceId?: string;
     devices: MediaDeviceInfo[];
@@ -152,13 +160,13 @@ export const localMediaSlice = createSlice({
                 stream: undefined,
             };
         },
-        localStreamMetadataUpdated(state, action: PayloadAction<ReturnType<typeof getDeviceData>>) {
-            const { audio, video } = action.payload;
+        localStreamMetadataUpdated(state, action: PayloadAction<ReturnType<typeof getTrackDeviceIds>>) {
+            const { audioId, videoId } = action.payload;
             return {
                 ...state,
-                currentCameraDeviceId: video.deviceId,
-                currentMicrophoneDeviceId: audio.deviceId,
-                busyDeviceIds: state.busyDeviceIds.filter((id) => id !== audio.deviceId && id !== video.deviceId),
+                currentCameraDeviceId: videoId,
+                currentMicrophoneDeviceId: audioId,
+                busyDeviceIds: state.busyDeviceIds.filter((id) => id !== audioId && id !== videoId),
             };
         },
     },
@@ -400,9 +408,14 @@ const doToggleMicrophone = createAppAsyncThunk("localMedia/doToggleMicrophone", 
     const enabled = selectIsMicrophoneEnabled(state);
     const audioTrack = stream.getAudioTracks()?.[0];
     const microphoneTrack = selectLocalMediaBeforeEffectTracks(state)?.audio || audioTrack;
-    const microphoneDeviceId = getDeviceData({ audioTrack: microphoneTrack, devices: selectLocalMediaDevices(state) }).audio
-        .deviceId;
-    if (enabled && (microphoneTrack?.readyState !== "live" || microphoneDeviceId !== selectCurrentMicrophoneDeviceId(state))) {
+    const microphoneDeviceId = getTrackDeviceIds({
+        audioTrack: microphoneTrack,
+        devices: selectLocalMediaDevices(state),
+    }).audioId;
+    if (
+        enabled &&
+        (microphoneTrack?.readyState !== "live" || microphoneDeviceId !== selectCurrentMicrophoneDeviceId(state))
+    ) {
         dispatch(doSwitchLocalStream({ audioId: selectCurrentMicrophoneDeviceId(state) ?? null }));
         return;
     }
@@ -423,7 +436,7 @@ export const doTriggerLocalStreamRefresh = createAppThunk(() => (dispatch, getSt
     const videoId = selectCurrentCameraDeviceId(state);
     const audioId = selectCurrentMicrophoneDeviceId(state);
 
-    dispatch(doSwitchLocalStream({ audioId, videoId }));
+    dispatch(doSwitchLocalStream({ audioId: audioId ?? null, videoId: videoId ?? null }));
 });
 
 export const doSetDevice = createAppAsyncThunk(
@@ -536,6 +549,8 @@ export const doUpdateDeviceList = createAppAsyncThunk(
     },
 );
 
+// undefined leaves a kind alone and null asks for the default device. Once core/redux is no longer public API,
+// take getStream's ids instead (false leaves a kind alone, undefined is the default) and drop the `?? null` in callers.
 export const doSwitchLocalStream = createAppAsyncThunk(
     "localMedia/doSwitchLocalStream",
     async (
@@ -875,7 +890,7 @@ startAppListening({
         return hasLowDataModeChanged || hasHDModeChanged || hasWidescreenModeChanged;
     },
     effect: (_action, { dispatch, getState }) => {
-        dispatch(doSwitchLocalStream({ videoId: selectCurrentCameraDeviceId(getState()) }));
+        dispatch(doSwitchLocalStream({ videoId: selectCurrentCameraDeviceId(getState()) ?? null }));
     },
 });
 
@@ -941,15 +956,15 @@ startAppListening({
 
         const beforeEffectTracks = selectLocalMediaBeforeEffectTracks(state);
         const isMicrophoneEnabled = selectIsMicrophoneEnabled(state);
-        const deviceData = getDeviceData({
-            audioTrack: isMicrophoneEnabled ? beforeEffectTracks?.audio || stream.getAudioTracks()[0] : null,
+        const deviceIds = getTrackDeviceIds({
+            audioTrack: isMicrophoneEnabled ? beforeEffectTracks?.audio || stream.getAudioTracks()[0] : undefined,
             videoTrack: beforeEffectTracks?.video || stream.getVideoTracks()[0],
             devices,
             lastAudioId: isMicrophoneEnabled ? undefined : selectCurrentMicrophoneDeviceId(state),
             lastVideoId: selectIsCameraEnabled(state) ? undefined : selectCurrentCameraDeviceId(state),
         });
 
-        dispatch(localStreamMetadataUpdated(deviceData));
+        dispatch(localStreamMetadataUpdated(deviceIds));
     },
 });
 
