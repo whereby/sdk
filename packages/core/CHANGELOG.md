@@ -1,5 +1,11 @@
 # @whereby.com/core
 
+## 1.33.16
+
+### Patch Changes
+
+- 6e05844: Send the room mode to rtcstats
+
 ## 1.33.15
 
 ### Patch Changes

@@ -2,7 +2,7 @@
     "name": "@whereby.com/assistant-sdk",
     "description": "Assistant SDK for whereby.com",
     "author": "Whereby AS",
-    "version": "1.2.156",
+    "version": "1.2.157",
     "license": "MIT",
     "repository": {
         "type": "git",
