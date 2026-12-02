@@ -909,15 +909,21 @@ export default class VegaRtcManager implements RtcManager {
             await this._replaceMicTrack();
             return;
         }
-        if (!this._sendTransport || this._isCreatingMicProducer || this._micTrack?.readyState !== "live") {
+        if (
+            !this._sendTransport ||
+            this._sendTransport.closed ||
+            this._isCreatingMicProducer ||
+            this._micTrack?.readyState !== "live"
+        ) {
             return;
         }
 
         this._isCreatingMicProducer = true;
+        const transport = this._sendTransport;
         try {
             const currentPaused = this._micPaused;
 
-            const producer: Producer<ProducerAppData> = await this._sendTransport.produce({
+            const producer: Producer<ProducerAppData> = await transport.produce({
                 track: this._micTrack,
                 disableTrackOnPause: false,
                 stopTracks: false,
@@ -949,6 +955,7 @@ export default class VegaRtcManager implements RtcManager {
             if (this._micTrack !== this._micProducer.track) await this._replaceMicTrack();
             if (this._micPaused !== this._micProducer.paused) this._pauseResumeMic();
         } catch (error: any) {
+            if (transport.closed) return;
             this.analytics.vegaMicProducerFailed++;
             rtcStats.sendEvent("VegaMicProducerFailed", { errorName: error?.name, errorMessage: error?.message });
             logger.error("micProducer failed:%o", error);
@@ -1128,15 +1135,21 @@ export default class VegaRtcManager implements RtcManager {
             await this._replaceWebcamTrack();
             return;
         }
-        if (!this._sendTransport || this._isCreatingWebcamProducer || this._webcamTrack?.readyState !== "live") {
+        if (
+            !this._sendTransport ||
+            this._sendTransport.closed ||
+            this._isCreatingWebcamProducer ||
+            this._webcamTrack?.readyState !== "live"
+        ) {
             return;
         }
 
         this._isCreatingWebcamProducer = true;
+        const transport = this._sendTransport;
         try {
             const currentPaused = this._webcamPaused;
 
-            const producer: Producer<ProducerAppData> = await this._sendTransport.produce({
+            const producer: Producer<ProducerAppData> = await transport.produce({
                 track: this._webcamTrack,
                 disableTrackOnPause: false,
                 stopTracks: false,
@@ -1206,6 +1219,7 @@ export default class VegaRtcManager implements RtcManager {
             if (this._webcamTrack !== this._webcamProducer.track) await this._replaceWebcamTrack();
             if (this._webcamPaused !== this._webcamProducer.paused) this._pauseResumeWebcam();
         } catch (error: any) {
+            if (transport.closed) return;
             this.analytics.vegaWebcamProducerFailed++;
             rtcStats.sendEvent("VegaWebcamProducerFailed", {
                 errorName: error?.name,
@@ -1271,6 +1285,7 @@ export default class VegaRtcManager implements RtcManager {
         }
         if (
             !this._sendTransport ||
+            this._sendTransport.closed ||
             this._isCreatingScreenVideoProducer ||
             this._screenVideoTrack?.readyState !== "live"
         ) {
@@ -1278,13 +1293,14 @@ export default class VegaRtcManager implements RtcManager {
         }
 
         this._isCreatingScreenVideoProducer = true;
+        const transport = this._sendTransport;
         try {
             // VP9 + SVC isn't supported for screenshares, so we force VP8
             const codec = this._features.sfuVp9On
                 ? this._routerRtpCapabilities?.codecs?.find((codec) => codec.mimeType.match(/vp8/i))
                 : undefined;
 
-            const producer: Producer<ProducerAppData> = await this._sendTransport.produce({
+            const producer: Producer<ProducerAppData> = await transport.produce({
                 track: this._screenVideoTrack,
                 disableTrackOnPause: false,
                 stopTracks: false,
@@ -1319,6 +1335,7 @@ export default class VegaRtcManager implements RtcManager {
 
             if (this._screenVideoTrack !== this._screenVideoProducer.track) await this._replaceScreenVideoTrack();
         } catch (error: any) {
+            if (transport.closed) return;
             this.analytics.vegaScreenVideoProducerFailed++;
             rtcStats.sendEvent("VegaScreenVideoProducerFailed", {
                 errorName: error?.name,
@@ -1357,6 +1374,7 @@ export default class VegaRtcManager implements RtcManager {
         }
         if (
             !this._sendTransport ||
+            this._sendTransport.closed ||
             this._isCreatingScreenAudioProducer ||
             this._screenAudioTrack?.readyState !== "live"
         ) {
@@ -1364,8 +1382,9 @@ export default class VegaRtcManager implements RtcManager {
         }
 
         this._isCreatingScreenAudioProducer = true;
+        const transport = this._sendTransport;
         try {
-            const producer: Producer<ProducerAppData> = await this._sendTransport.produce({
+            const producer: Producer<ProducerAppData> = await transport.produce({
                 track: this._screenAudioTrack,
                 disableTrackOnPause: false,
                 stopTracks: false,
@@ -1393,6 +1412,7 @@ export default class VegaRtcManager implements RtcManager {
 
             if (this._screenAudioTrack !== this._screenAudioProducer.track) await this._replaceScreenAudioTrack();
         } catch (error: any) {
+            if (transport.closed) return;
             this.analytics.vegaScreenAudioProducerFailed++;
             rtcStats.sendEvent("VegaScreenAudioProducerFailed", {
                 errorName: error?.name,
@@ -1994,6 +2014,8 @@ export default class VegaRtcManager implements RtcManager {
         // These will clean up any and all producers/consumers
         this._sendTransport?.close();
         this._receiveTransport?.close();
+        this._sendTransport = null;
+        this._receiveTransport = null;
 
         this._micTrack = null;
         this._webcamTrack = null;
@@ -2067,14 +2089,15 @@ export default class VegaRtcManager implements RtcManager {
     async _onConsumerReady(options: ConsumerOptions<ConsumerAppData>) {
         logger.info("_onConsumerReady()", { id: options.id, producerId: options.producerId });
 
+        if (!this._receiveTransport || this._receiveTransport.closed) return;
+
+        const transport = this._receiveTransport;
         let consumer;
 
         try {
-            if (!this._receiveTransport) {
-                throw new Error("No receive transport when attempting to create consumer");
-            }
-            consumer = await this._receiveTransport.consume(options);
+            consumer = await transport.consume(options);
         } catch (error: any) {
+            if (transport.closed) return;
             this.analytics.vegaConsumerCreationFailed++;
             rtcStats.sendEvent("VegaConsumerCreationFailed", {
                 producerId: options.producerId,
