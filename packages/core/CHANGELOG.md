@@ -1,5 +1,17 @@
 # @whereby.com/core
 
+## 1.33.22
+
+### Patch Changes
+
+- cab3549: Never set the current camera or microphone id to null
+- b5db8bd: Keep `broadcast` and `breakoutGroup` on received chat messages
+- 61826e9: Keep the running breakout session in the breakout state when the server replies to an update with an error
+- 2099919: Keep a breakout grace period of 0 seconds in the breakout state, instead of replacing it with 10 or 30 seconds
+- Updated dependencies [cab3549]
+  - @whereby.com/media@11.7.0
+  - @whereby.com/audio-denoiser@1.0.50
+
 ## 1.33.21
 
 ### Patch Changes

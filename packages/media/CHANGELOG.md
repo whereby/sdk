@@ -1,5 +1,11 @@
 # @whereby.com/media
 
+## 11.7.0
+
+### Minor Changes
+
+- cab3549: Add getTrackDeviceIds to read the device ids of the local tracks
+
 ## 11.6.2
 
 ### Patch Changes
