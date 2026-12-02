@@ -1,5 +1,12 @@
 # @whereby.com/browser-sdk
 
+## 3.42.17
+
+### Patch Changes
+
+- Updated dependencies [ef0fec7]
+  - @whereby.com/core@1.33.17
+
 ## 3.42.16
 
 ### Patch Changes
