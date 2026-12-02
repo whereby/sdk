@@ -64,6 +64,22 @@ describe("actions", () => {
                 });
             });
 
+            it("should not send anything for a screenshare without a stream id", () => {
+                const presentationStream = Object.assign(randomMediaStream(), { id: "", active: true });
+                const participant = randomRemoteParticipant({ id: "b", presentationStream });
+                const store = createStore({
+                    initialState: {
+                        authorization: { roomKey: null, roleName: "host" },
+                        remoteParticipants: { remoteParticipants: [participant] },
+                    },
+                    withSignalConnection: true,
+                });
+
+                store.dispatch(doSpotlightParticipant({ id: "pres-b" }));
+
+                expect(mockSignalEmit).not.toHaveBeenCalled();
+            });
+
             it("should not send anything for an unknown client view id", () => {
                 const store = createStore({
                     initialState: {

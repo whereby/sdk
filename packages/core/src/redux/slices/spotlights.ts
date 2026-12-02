@@ -66,10 +66,11 @@ function swapSpotlights(spotlights: Spotlight[], source: Spotlight, target: Spot
 
 function spotlightForClientView(clientViews: ClientView[], clientViewId: string): Spotlight | null {
     const clientView = clientViews.find((c) => c.id === clientViewId);
-    if (!clientView) {
+    const streamId = clientView && streamIdForClient(clientView);
+    if (!clientView || !streamId) {
         return null;
     }
-    return { clientId: clientView.clientId, streamId: streamIdForClient(clientView) ?? CAMERA_STREAM_ID };
+    return { clientId: clientView.clientId, streamId };
 }
 
 function mapSpotlightsToClientViews(spotlights: Spotlight[], clientViews: ClientView[]) {
