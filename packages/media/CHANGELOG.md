@@ -1,5 +1,11 @@
 # @whereby.com/media
 
+## 11.6.1
+
+### Patch Changes
+
+- 5bb366e: Don't create screen share producers from an ended track in SFU
+
 ## 11.6.0
 
 ### Minor Changes

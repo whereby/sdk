@@ -1,5 +1,14 @@
 # @whereby.com/core
 
+## 1.33.15
+
+### Patch Changes
+
+- 4b7efaa: Clear local media errors when a later getUserMedia for the same kind succeeds
+- Updated dependencies [5bb366e]
+  - @whereby.com/media@11.6.1
+  - @whereby.com/audio-denoiser@1.0.48
+
 ## 1.33.14
 
 ### Patch Changes
