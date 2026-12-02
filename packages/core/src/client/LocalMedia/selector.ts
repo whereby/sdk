@@ -10,6 +10,8 @@ import {
     selectIsMicrophoneEnabled,
     selectIsSettingCameraDevice,
     selectIsSettingMicrophoneDevice,
+    selectIsToggleCamera,
+    selectLocalMediaIsSwitchingStream,
     selectLocalMediaStartError,
     selectLocalMediaStream,
     selectMicrophoneDeviceError,
@@ -34,6 +36,9 @@ export const selectLocalMediaState = createSelector(
     selectMicrophoneDevices,
     selectSpeakerDevices,
     selectLocalMediaStartError,
+    // tracks are added to and removed from the same stream, so recompute when that is done
+    selectIsToggleCamera,
+    selectLocalMediaIsSwitchingStream,
     (
         cameraDeviceError,
         cameraDevices,
