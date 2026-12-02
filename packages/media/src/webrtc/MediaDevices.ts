@@ -153,13 +153,13 @@ export function getTrackDeviceIds({
     lastAudioId,
     lastVideoId,
 }: {
-    audioTrack?: MediaStreamTrack | null;
-    videoTrack?: MediaStreamTrack | null;
+    audioTrack?: MediaStreamTrack;
+    videoTrack?: MediaStreamTrack;
     devices: MediaDeviceInfo[];
     lastAudioId?: string;
     lastVideoId?: string;
 }): { audioId?: string; videoId?: string } {
-    const findDeviceId = (kind: MediaDeviceKind, track?: MediaStreamTrack | null, lastId?: string) => {
+    const findDeviceId = (kind: MediaDeviceKind, track?: MediaStreamTrack, lastId?: string) => {
         if (track?.readyState === "live") return track.getSettings().deviceId || undefined;
         return devices.find((d) => d.kind === kind && d.deviceId === lastId)?.deviceId;
     };

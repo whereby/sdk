@@ -957,7 +957,7 @@ startAppListening({
         const beforeEffectTracks = selectLocalMediaBeforeEffectTracks(state);
         const isMicrophoneEnabled = selectIsMicrophoneEnabled(state);
         const deviceIds = getTrackDeviceIds({
-            audioTrack: isMicrophoneEnabled ? beforeEffectTracks?.audio || stream.getAudioTracks()[0] : null,
+            audioTrack: isMicrophoneEnabled ? beforeEffectTracks?.audio || stream.getAudioTracks()[0] : undefined,
             videoTrack: beforeEffectTracks?.video || stream.getVideoTracks()[0],
             devices,
             lastAudioId: isMicrophoneEnabled ? undefined : selectCurrentMicrophoneDeviceId(state),
