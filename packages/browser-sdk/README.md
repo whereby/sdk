@@ -107,6 +107,66 @@ function MyPreCallUX() {
 }
 ```
 
+##### Blur background and noise reduction
+
+`useLocalMedia` turns a camera effect, such as background blur, and noise
+reduction for the microphone on and off. Both work before joining a room and
+carry over when you join.
+
+```js
+import {
+    getUsableCameraEffectPresets,
+    isAudioDenoiserSupported,
+    useLocalMedia,
+} from "@whereby.com/browser-sdk/react";
+
+function EffectSwitches() {
+    const { state, actions } = useLocalMedia({ audio: true, video: true });
+    const [canBlur, setCanBlur] = React.useState(false);
+    const [canReduceNoise, setCanReduceNoise] = React.useState(false);
+
+    React.useEffect(() => {
+        getUsableCameraEffectPresets().then((presets) => setCanBlur(presets.includes("blur")));
+        isAudioDenoiserSupported().then(setCanReduceNoise);
+    }, []);
+
+    return (
+        <>
+            <input
+                type="checkbox"
+                checked={state.cameraEffectId === "blur"}
+                disabled={!canBlur || state.isSwitchingCameraEffect}
+                onChange={(e) => (e.target.checked ? actions.switchCameraEffect("blur") : actions.clearCameraEffect())}
+            />
+            <input
+                type="checkbox"
+                checked={state.isAudioDenoiserEnabled}
+                disabled={!canReduceNoise || state.isSwitchingAudioDenoiser}
+                onChange={(e) => (e.target.checked ? actions.enableAudioDenoiser() : actions.disableAudioDenoiser())}
+            />
+        </>
+    );
+}
+```
+
+- `getUsableCameraEffectPresets()` lists the effects this browser can run:
+  `"slight-blur"`, `"blur"`, `"heavy-blur"` and image backgrounds. It's empty
+  where camera effects can't run. Safari runs them when it has WebGL2.
+  `switchCameraEffectCustom(imageUrl)` sets your own background image.
+- `isAudioDenoiserSupported()` says whether noise reduction can run.
+- The actions reject when the effect or noise reduction fails, or the browser
+  can't run it. The error is also in `cameraEffectError` and
+  `audioDenoiserError` until the next switch.
+- `cameraEffectId` is the effect that's on, or `null`. Picked with the camera
+  off, it starts when the camera is turned on. `isAudioDenoiserEnabled` stays
+  on when the microphone is switched.
+- The effects load their code, models and images on demand from
+  `https://cdn.srv.whereby.com`. With a Content Security Policy, allow that
+  origin in `script-src`, `connect-src`, `img-src` and `media-src`, and allow
+  `'wasm-unsafe-eval'` in `script-src`.
+
+The same actions on `useRoomConnection` still work, but are deprecated.
+
 #### useRoomConnection
 
 The `useRoomConnection` hook provides a way to connect participants in a given

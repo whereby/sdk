@@ -12,4 +12,10 @@ export const initialState: LocalMediaState = {
     cameraDevices: [],
     microphoneDevices: [],
     speakerDevices: [],
+    cameraEffectId: null,
+    isSwitchingCameraEffect: false,
+    cameraEffectError: null,
+    isAudioDenoiserEnabled: false,
+    isSwitchingAudioDenoiser: false,
+    audioDenoiserError: null,
 };

@@ -89,10 +89,15 @@ export interface RoomConnectionActions {
     stopBreakoutTimer: () => void;
     broadcastToGroups: (participantId: string) => void;
     stopBroadcastToGroups: (participantId: string) => void;
+    /** @deprecated Use `switchCameraEffect` from `useLocalMedia` instead. */
     switchCameraEffect: (effectId: string) => Promise<void>;
+    /** @deprecated Use `switchCameraEffectCustom` from `useLocalMedia` instead. */
     switchCameraEffectCustom: (imageUrl: string) => Promise<void>;
+    /** @deprecated Use `clearCameraEffect` from `useLocalMedia` instead. */
     clearCameraEffect: () => Promise<void>;
+    /** @deprecated Use `enableAudioDenoiser` from `useLocalMedia` instead. */
     enableAudioDenoiser: () => Promise<void>;
+    /** @deprecated Use `disableAudioDenoiser` from `useLocalMedia` instead. */
     disableAudioDenoiser: () => Promise<void>;
     askToTurnOnScreenshare: (participantId: string) => void;
     stopParticipantScreenshare: (participantId: string) => void;

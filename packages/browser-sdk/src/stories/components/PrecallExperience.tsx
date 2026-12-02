@@ -1,5 +1,5 @@
-import React from "react";
-import { VideoView } from "../../lib/react";
+import React, { useEffect, useState } from "react";
+import { getUsableCameraEffectPresets, isAudioDenoiserSupported, VideoView } from "../../lib/react";
 import { UseLocalMediaResult } from "../../lib/react/useLocalMedia/types";
 
 interface PrecallExperienceProps extends UseLocalMediaResult {
@@ -19,9 +19,34 @@ export default function PrecallExperience(props: PrecallExperienceProps) {
         localStream,
         microphoneDevices,
         speakerDevices,
+        cameraEffectId,
+        isSwitchingCameraEffect,
+        cameraEffectError,
+        isAudioDenoiserEnabled,
+        isSwitchingAudioDenoiser,
+        audioDenoiserError,
     } = state;
-    const { setCameraDevice, setMicrophoneDevice, setSpeakerDevice, toggleCameraEnabled, toggleMicrophoneEnabled } =
-        actions;
+    const {
+        setCameraDevice,
+        setMicrophoneDevice,
+        setSpeakerDevice,
+        toggleCameraEnabled,
+        toggleMicrophoneEnabled,
+        switchCameraEffect,
+        clearCameraEffect,
+        enableAudioDenoiser,
+        disableAudioDenoiser,
+    } = actions;
+    const [canBlur, setCanBlur] = useState<boolean | null>(null);
+    const [canReduceNoise, setCanReduceNoise] = useState<boolean | null>(null);
+
+    useEffect(() => {
+        getUsableCameraEffectPresets().then((presets) => setCanBlur(presets.includes("blur")));
+        isAudioDenoiserSupported().then(setCanReduceNoise);
+    }, []);
+
+    // The methods reject when they fail, and the error is in state too, so the rejection only needs catching.
+    const ignoreRejection = () => {};
 
     return (
         <div>
@@ -88,6 +113,36 @@ export default function PrecallExperience(props: PrecallExperienceProps) {
                 <button onClick={() => toggleMicrophoneEnabled()}>Toggle microphone</button>
                 <button onClick={() => toggleMicrophoneEnabled(false)}>Microphone off</button>
                 <button onClick={() => toggleMicrophoneEnabled(true)}>Microphone on</button>
+            </div>
+            <div className="controls">
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={cameraEffectId === "blur"}
+                        disabled={!canBlur || isSwitchingCameraEffect}
+                        onChange={(e) =>
+                            (e.target.checked ? switchCameraEffect("blur") : clearCameraEffect()).catch(ignoreRejection)
+                        }
+                    />
+                    Blur background
+                </label>
+                {canBlur === false && <span> Not supported in this browser</span>}
+                {cameraEffectError ? <span> Failed: {String(cameraEffectError)}</span> : null}
+            </div>
+            <div className="controls">
+                <label>
+                    <input
+                        type="checkbox"
+                        checked={isAudioDenoiserEnabled}
+                        disabled={!canReduceNoise || isSwitchingAudioDenoiser}
+                        onChange={(e) =>
+                            (e.target.checked ? enableAudioDenoiser() : disableAudioDenoiser()).catch(ignoreRejection)
+                        }
+                    />
+                    Noise reduction
+                </label>
+                {canReduceNoise === false && <span> Not supported in this browser</span>}
+                {audioDenoiserError ? <span> Failed: {String(audioDenoiserError)}</span> : null}
             </div>
             {!hideVideoPreview && <div>{localStream && <VideoView muted stream={localStream} />}</div>}
         </div>
