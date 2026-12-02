@@ -1,5 +1,11 @@
 # @whereby.com/core
 
+## 1.33.19
+
+### Patch Changes
+
+- f0a7e4b: Don't send a screenshare stop to rtcstats when joining a room without a screenshare
+
 ## 1.33.18
 
 ### Patch Changes
