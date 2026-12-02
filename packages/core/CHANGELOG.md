@@ -1,5 +1,11 @@
 # @whereby.com/core
 
+## 1.33.21
+
+### Patch Changes
+
+- 3390bea: Notify local media subscribers when turning the camera on or off adds or removes a track
+
 ## 1.33.20
 
 ### Patch Changes
