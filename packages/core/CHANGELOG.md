@@ -1,5 +1,11 @@
 # @whereby.com/core
 
+## 1.33.18
+
+### Patch Changes
+
+- a47cd6b: Wait until unmute to get a microphone picked while muted
+
 ## 1.33.17
 
 ### Patch Changes
