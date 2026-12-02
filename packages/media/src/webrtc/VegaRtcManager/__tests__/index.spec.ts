@@ -531,6 +531,40 @@ describe("VegaRtcManager", () => {
             });
         });
 
+        describe("screen share", () => {
+            const createScreenShareStream = () => {
+                const videoTrack = helpers.createMockedMediaStreamTrack({ kind: "video" });
+                const audioTrack = helpers.createMockedMediaStreamTrack({ kind: "audio" });
+                return { videoTrack, audioTrack, stream: helpers.createMockedMediaStream([videoTrack, audioTrack]) };
+            };
+
+            it("sends a live screen share when joining", async () => {
+                const { findProducedTrackIds } = mockSendTransport;
+                const { videoTrack, audioTrack, stream } = createScreenShareStream();
+                setUpRoomWith([]);
+                rtcManager.addScreenshareStream(stream);
+
+                await connectSfu();
+
+                expect(findProducedTrackIds("video")).toEqual([videoTrack.id]);
+                expect(findProducedTrackIds("audio")).toEqual([audioTrack.id]);
+            });
+
+            it("doesn't send an ended screen share when joining", async () => {
+                const { findProducedTrackIds } = mockSendTransport;
+                const { videoTrack, audioTrack, stream } = createScreenShareStream();
+                videoTrack.stop();
+                audioTrack.stop();
+                setUpRoomWith([]);
+                rtcManager.addScreenshareStream(stream);
+
+                await connectSfu();
+
+                expect(findProducedTrackIds("video")).toEqual([]);
+                expect(findProducedTrackIds("audio")).toEqual([]);
+            });
+        });
+
         it("leaves stopping the track to the consuming app", () => {
             const track = helpers.createMockedMediaStreamTrack({ kind: "video" });
 
