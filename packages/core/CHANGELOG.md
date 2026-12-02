@@ -1,5 +1,11 @@
 # @whereby.com/core
 
+## 1.33.17
+
+### Patch Changes
+
+- ef0fec7: Send the user role to rtcstats as `role`, the key rtcstats reads it from
+
 ## 1.33.16
 
 ### Patch Changes
