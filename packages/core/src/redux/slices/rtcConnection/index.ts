@@ -23,7 +23,6 @@ import {
     selectIsMicrophoneEnabled,
     selectLocalMediaStream,
     selectLocalMediaStatus,
-    doSetDevice,
     doSwitchLocalStream,
     doStartLocalMedia,
     doLocalStreamEffect,
@@ -383,15 +382,12 @@ const handOverChangedTracks = (
     });
 };
 
-startAppListening({ actionCreator: doSetDevice.fulfilled, effect: handOverChangedTracks });
 startAppListening({ actionCreator: doSwitchLocalStream.fulfilled, effect: handOverChangedTracks });
 startAppListening({ actionCreator: doLocalStreamEffect.fulfilled, effect: handOverChangedTracks });
 
 startAppListening({
     actionCreator: doToggleCamera.fulfilled,
-    effect: (action, { getState }) => {
-        handOverChangedTracks(action, { getState });
-
+    effect: (_, { getState }) => {
         const { rtcManager } = selectRtcConnectionRaw(getState());
         rtcManager?.stopOrResumeVideo({ enable: selectIsCameraEnabled(getState()) });
     },

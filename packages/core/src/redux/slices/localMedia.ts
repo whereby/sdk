@@ -1,6 +1,6 @@
-import { createSelector, createSlice, isAnyOf, PayloadAction } from "@reduxjs/toolkit";
+import { createAsyncThunk, createSelector, createSlice, isAnyOf, PayloadAction } from "@reduxjs/toolkit";
 import { getStream, getUpdatedDevices, getTrackDeviceIds, replaceTracksInStream } from "@whereby.com/media";
-import { createAppAsyncThunk, createAppThunk } from "../thunk";
+import { createAppAsyncThunk, createAppThunk, ThunkConfig } from "../thunk";
 import { RootState } from "../store";
 import { createReactor, startAppListening } from "../listenerMiddleware";
 import { doAppStart, selectAppInitialMuteStates, selectAppIsActive } from "./app";
@@ -353,7 +353,7 @@ export const {
 
 export const doToggleCamera = createAppAsyncThunk(
     "localMedia/doToggleCamera",
-    async (_, { getState, rejectWithValue }) => {
+    async (_, { getState, dispatch, rejectWithValue }) => {
         const state = getState();
         const stream = selectLocalMediaStream(state);
         if (!stream) {
@@ -370,17 +370,12 @@ export const doToggleCamera = createAppAsyncThunk(
                     track.enabled = true;
                 } else {
                     // We dont have video track, get new one
-                    const constraintsOptions = selectLocalMediaConstraintsOptions(state);
-                    const cameraDeviceId = selectCurrentCameraDeviceId(state);
-                    await getStream(
-                        {
-                            ...constraintsOptions,
-                            audioId: false,
-                            videoId: cameraDeviceId,
-                            type: "exact",
-                        },
-                        { replaceStream: stream },
+                    const result = await dispatch(
+                        doSwitchLocalStream({ videoId: selectCurrentCameraDeviceId(state) ?? null }),
                     );
+                    if (doSwitchLocalStream.rejected.match(result) && !result.meta.condition) {
+                        throw result.payload;
+                    }
                 }
             } else {
                 if (!track) {
@@ -441,41 +436,28 @@ export const doTriggerLocalStreamRefresh = createAppThunk(() => (dispatch, getSt
 
 export const doSetDevice = createAppAsyncThunk(
     "localMedia/reactSetDevice",
-    async ({ audio, video }: { audio: boolean; video: boolean }, { getState, rejectWithValue }) => {
+    async ({ audio, video }: { audio: boolean; video: boolean }, { getState, dispatch, rejectWithValue }) => {
         try {
             const state = getState();
             const stream = selectLocalMediaStream(state);
             if (!stream) {
                 throw new Error("No stream");
             }
-            const audioId = audio ? selectCurrentMicrophoneDeviceId(state) : false;
-            const videoId = video ? selectCurrentCameraDeviceId(state) : false;
-            const constraintsOptions = selectLocalMediaConstraintsOptions(state);
             const before = snapshotTracks(stream);
 
-            const { replacedTracks } = await getStream(
-                {
-                    ...constraintsOptions,
-                    audioId,
-                    videoId,
-                    type: "exact",
-                },
-                { replaceStream: stream },
+            const result = await dispatch(
+                doSwitchLocalStream({
+                    audioId: audio ? (selectCurrentMicrophoneDeviceId(state) ?? null) : undefined,
+                    videoId: video ? (selectCurrentCameraDeviceId(state) ?? null) : undefined,
+                }),
             );
-
-            const isAudioEnabled = selectIsMicrophoneEnabled(getState());
-            stream.getAudioTracks().forEach((track) => (track.enabled = isAudioEnabled));
-
-            if (!selectIsCameraEnabled(getState())) {
-                stream.getVideoTracks().forEach((track) => {
-                    track.stop();
-                    stream.removeTrack(track);
-                });
+            if (doSwitchLocalStream.rejected.match(result) && !result.meta.condition) {
+                throw result.payload;
             }
 
             return {
                 /** @deprecated Use changedTracks */
-                replacedTracks,
+                replacedTracks: doSwitchLocalStream.fulfilled.match(result) ? result.payload?.replacedTracks : undefined,
                 changedTracks: findChangedTracks(stream, before),
             };
         } catch (error) {
@@ -549,14 +531,75 @@ export const doUpdateDeviceList = createAppAsyncThunk(
     },
 );
 
+const snapshotWishes = (state: RootState) => ({
+    audioId: selectCurrentMicrophoneDeviceId(state),
+    videoId: selectCurrentCameraDeviceId(state),
+    microphoneEnabled: selectIsMicrophoneEnabled(state),
+    cameraEnabled: selectIsCameraEnabled(state),
+    hdMode: selectIsHDModeEnabled(state),
+    lowDataMode: selectIsLowDataModeEnabled(state),
+    widescreenMode: selectIsWidescreenModeEnabled(state),
+});
+
+type SwitchLocalStreamArgs = { audioId?: string | null; videoId?: string | null };
+
+// A switch that was refused because another one was running is picked up here, from what changed while it ran.
+const findSwitchFollowUp = (before: ReturnType<typeof snapshotWishes>, state: RootState) => {
+    const followUp: SwitchLocalStreamArgs = {};
+    const stream = selectLocalMediaStream(state);
+    if (!stream) {
+        return followUp;
+    }
+
+    const now = snapshotWishes(state);
+    const beforeEffectTracks = selectLocalMediaBeforeEffectTracks(state);
+    const microphoneTrack = beforeEffectTracks?.audio || stream.getAudioTracks()[0];
+    const cameraTrack = beforeEffectTracks?.video || stream.getVideoTracks()[0];
+    const held = getTrackDeviceIds({
+        audioTrack: microphoneTrack,
+        videoTrack: cameraTrack,
+        devices: selectLocalMediaDevices(state),
+    });
+
+    const microphoneChanged = now.audioId !== before.audioId || now.microphoneEnabled !== before.microphoneEnabled;
+    if (
+        now.microphoneEnabled &&
+        microphoneChanged &&
+        (microphoneTrack?.readyState !== "live" || held.audioId !== now.audioId)
+    ) {
+        followUp.audioId = now.audioId ?? null;
+    }
+
+    const cameraModeChanged =
+        now.hdMode !== before.hdMode ||
+        now.lowDataMode !== before.lowDataMode ||
+        now.widescreenMode !== before.widescreenMode;
+    const cameraChanged = now.videoId !== before.videoId || now.cameraEnabled !== before.cameraEnabled;
+    if (
+        now.cameraEnabled &&
+        (cameraModeChanged ||
+            (cameraChanged && (cameraTrack?.readyState !== "live" || held.videoId !== now.videoId)))
+    ) {
+        followUp.videoId = now.videoId ?? null;
+    }
+
+    return followUp;
+};
+
 // undefined leaves a kind alone and null asks for the default device. Once core/redux is no longer public API,
 // take getStream's ids instead (false leaves a kind alone, undefined is the default) and drop the `?? null` in callers.
-export const doSwitchLocalStream = createAppAsyncThunk(
+export const doSwitchLocalStream = createAsyncThunk<
+    | {
+          replacedTracks?: MediaStreamTrack[];
+          beforeEffectTracks: LocalMediaState["beforeEffectTracks"];
+          changedTracks: ReturnType<typeof findChangedTracks>;
+      }
+    | undefined,
+    SwitchLocalStreamArgs,
+    ThunkConfig & { pendingMeta: { wishes: ReturnType<typeof snapshotWishes> } }
+>(
     "localMedia/doSwitchLocalStream",
-    async (
-        { audioId, videoId }: { audioId?: string | null; videoId?: string | null },
-        { getState, rejectWithValue },
-    ) => {
+    async ({ audioId, videoId }, { getState, dispatch, rejectWithValue }) => {
         const state = getState();
         const replaceStream = selectLocalMediaStream(state);
         const constraintsOptions = selectLocalMediaConstraintsOptions(state);
@@ -589,6 +632,10 @@ export const doSwitchLocalStream = createAppAsyncThunk(
                     replaceStream.removeTrack(track);
                 });
             }
+
+            // Before the first permission the device list has no ids or labels
+            await dispatch(doUpdateDeviceList());
+
             return {
                 /** @deprecated Use changedTracks */
                 replacedTracks,
@@ -599,6 +646,10 @@ export const doSwitchLocalStream = createAppAsyncThunk(
             console.error(error);
             return rejectWithValue(error);
         }
+    },
+    {
+        condition: (_, { getState }) => !selectLocalMediaIsSwitchingStream(getState()),
+        getPendingMeta: (_, { getState }) => ({ wishes: snapshotWishes(getState()) }),
     },
 );
 
@@ -947,12 +998,13 @@ startAppListening({
         doLocalStreamEffect.fulfilled,
         doToggleCamera.fulfilled,
     ),
-    effect: (_action, { dispatch, getState }) => {
+    effect: (action, { dispatch, getState }) => {
         const state = getState();
         const stream = selectLocalMediaStream(state);
         const devices = selectLocalMediaDevices(state);
 
-        if (!stream) return;
+        // The ids may hold picks made during the switch, which the switch picks up when it ends
+        if (!stream || selectLocalMediaIsSwitchingStream(state)) return;
 
         const beforeEffectTracks = selectLocalMediaBeforeEffectTracks(state);
         const isMicrophoneEnabled = selectIsMicrophoneEnabled(state);
@@ -964,7 +1016,27 @@ startAppListening({
             lastVideoId: selectIsCameraEnabled(state) ? undefined : selectCurrentCameraDeviceId(state),
         });
 
+        if (doSwitchLocalStream.fulfilled.match(action) || doSwitchLocalStream.rejected.match(action)) {
+            const followUp = findSwitchFollowUp(action.meta.wishes, state);
+            if (followUp.audioId !== undefined) {
+                deviceIds.audioId = selectCurrentMicrophoneDeviceId(state);
+            }
+            if (followUp.videoId !== undefined) {
+                deviceIds.videoId = selectCurrentCameraDeviceId(state);
+            }
+        }
+
         dispatch(localStreamMetadataUpdated(deviceIds));
+    },
+});
+
+startAppListening({
+    matcher: isAnyOf(doSwitchLocalStream.fulfilled, doSwitchLocalStream.rejected),
+    effect: (action, { dispatch, getState }) => {
+        const followUp = findSwitchFollowUp(action.meta.wishes, getState());
+        if (followUp.audioId !== undefined || followUp.videoId !== undefined) {
+            dispatch(doSwitchLocalStream(followUp));
+        }
     },
 });
 
