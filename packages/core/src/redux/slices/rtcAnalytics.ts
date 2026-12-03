@@ -7,9 +7,10 @@ import {
     rtcManagerCreated,
     selectRtcConnectionRaw,
     selectRtcManagerInitialized,
+    selectRtcStatsRoomUrl,
     selectRtcStatus,
 } from "./rtcConnection";
-import { selectAppExternalId } from "./app";
+import { selectAppExternalId, selectAppIsActive } from "./app";
 import { selectOrganizationId, selectOrganizationPreferences } from "./organization";
 import { doEnableAudio, doEnableVideo, setDisplayName } from "./localParticipant";
 import { selectLocalParticipantDisplayName, selectSelfId } from "./localParticipant/selectors";
@@ -156,7 +157,10 @@ export const rtcAnalyticsCustomEvents: { [key: string]: RtcAnalyticsCustomEvent 
     rtcConnectionStatus: createRtcAnalyticsCustomEvent({
         actions: [rtcManagerCreated, socketReconnecting, signalEvents.roomJoined],
         rtcEventName: "rtcConnectionStatus",
-        getValue: (state: RootState) => selectRtcStatus(state),
+        getValue: (state: RootState) => {
+            const status = selectRtcStatus(state);
+            return status === "inactive" ? "" : status;
+        },
         getOutput: (value) => ({ status: value }),
     }),
     userRole: createRtcAnalyticsCustomEvent({
@@ -228,8 +232,8 @@ const sendIfChanged = (
     state: RootState,
     dispatch: (action: ReturnType<typeof updateReportedValues>) => void,
 ) => {
-    const rtcManager = selectRtcConnectionRaw(state).rtcManager;
-    if (!rtcManager) return;
+    // rtcstats is closed after leave
+    if (!selectAppIsActive(state)) return;
 
     const { getValue, getOutput, rtcEventName } = rtcCustomEvent;
 
@@ -238,7 +242,11 @@ const sendIfChanged = (
 
     if (state.rtcAnalytics.reportedValues?.[rtcEventName] !== comparableValue) {
         const output = { ...(getOutput(value) as Record<string, unknown>), _time: Date.now() };
-        rtcManager.sendStatsCustomEvent(rtcEventName, output);
+        // a session's first event can come before the doAppStart listener sets the room
+        const roomUrl = selectRtcStatsRoomUrl(state);
+        if (roomUrl) rtcStats.setRoomUrl(roomUrl);
+        // rtcStats directly: there's no RtcManager yet at the start of a session
+        rtcStats.sendEvent(rtcEventName, output);
         dispatch(updateReportedValues({ rtcEventName, value: comparableValue }));
     }
 };

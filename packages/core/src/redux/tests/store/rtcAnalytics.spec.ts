@@ -1,8 +1,13 @@
 import { createStore, mockRtcManager } from "../store.setup";
 import { rtcStats } from "@whereby.com/media";
-import { doRtcAnalyticsCustomEventsInitialize, rtcAnalyticsState } from "../../slices/rtcAnalytics";
+import {
+    doRtcAnalyticsCustomEventsInitialize,
+    rtcAnalyticsCustomEvents,
+    rtcAnalyticsState,
+} from "../../slices/rtcAnalytics";
 import { diff } from "deep-object-diff";
 import { randomOrganization, randomSignalClient } from "../../../__mocks__/appMocks";
+import { initialState as appInitialState } from "../../slices/app";
 import { setDisplayName } from "../../slices/localParticipant";
 import { signalEvents } from "../../slices/signalConnection/actions";
 import { socketDisconnected, socketReconnecting } from "../../slices/signalConnection";
@@ -13,9 +18,26 @@ import { transcribingRequestStarted } from "../../slices/liveTranscription";
 import { recordingRequestStarted } from "../../slices/cloudRecording";
 import MockMediaStream from "../../../__mocks__/MediaStream";
 
+// rtcstats is only sent to while the app is active
+const createActiveStore = ({ initialState, ...options }: Parameters<typeof createStore>[0] = {}) =>
+    createStore({
+        ...options,
+        initialState: { ...initialState, app: { ...appInitialState, ...initialState?.app, isActive: true } },
+    });
+
+let sendEvent: jest.SpyInstance;
+
+beforeEach(() => {
+    sendEvent = jest.spyOn(rtcStats, "sendEvent").mockImplementation(() => {});
+});
+
+afterEach(() => {
+    sendEvent.mockRestore();
+});
+
 describe("actions", () => {
     it("doRtcAnalyticsCustomEventsInitialize", async () => {
-        const store = createStore({ withRtcManager: true });
+        const store = createActiveStore({ withRtcManager: true });
 
         const before = store.getState().rtcAnalytics;
 
@@ -42,7 +64,7 @@ describe("actions", () => {
     });
     it("redacts the displayName when hideInsightsDisplayName is true", () => {
         const organization = randomOrganization({ preferences: { hideInsightsDisplayNames: true } });
-        const store = createStore({
+        const store = createActiveStore({
             withRtcManager: true,
             initialState: {
                 organization: { data: organization, isFetching: false, error: null },
@@ -51,16 +73,13 @@ describe("actions", () => {
 
         store.dispatch(doRtcAnalyticsCustomEventsInitialize());
 
-        expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
-            "displayName",
-            expect.objectContaining({ displayName: "[[redacted]]" }),
-        );
+        expect(sendEvent).toHaveBeenCalledWith("displayName", expect.objectContaining({ displayName: "[[redacted]]" }));
     });
 });
 
 describe("userRole", () => {
     it("sends the role name as role", () => {
-        const store = createStore({
+        const store = createActiveStore({
             withRtcManager: true,
             initialState: {
                 authorization: { roomKey: null, assistantKey: null, roleName: "host" },
@@ -69,10 +88,7 @@ describe("userRole", () => {
 
         store.dispatch(doRtcAnalyticsCustomEventsInitialize());
 
-        expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
-            "userRole",
-            expect.objectContaining({ role: "host" }),
-        );
+        expect(sendEvent).toHaveBeenCalledWith("userRole", expect.objectContaining({ role: "host" }));
     });
 });
 
@@ -80,7 +96,7 @@ describe("middleware", () => {
     describe("displayName", () => {
         it("tracks display name changes", () => {
             const organization = randomOrganization({ preferences: { hideInsightsDisplayNames: false } });
-            const store = createStore({
+            const store = createActiveStore({
                 withRtcManager: true,
                 initialState: {
                     organization: { data: organization, isFetching: false, error: null },
@@ -90,14 +106,11 @@ describe("middleware", () => {
             store.dispatch(doRtcAnalyticsCustomEventsInitialize());
             store.dispatch(setDisplayName({ displayName: "Trogdor" }));
 
-            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
-                "displayName",
-                expect.objectContaining({ displayName: "Trogdor" }),
-            );
+            expect(sendEvent).toHaveBeenCalledWith("displayName", expect.objectContaining({ displayName: "Trogdor" }));
         });
         it("redacts the displayName when applicable", () => {
             const organization = randomOrganization({ preferences: { hideInsightsDisplayNames: true } });
-            const store = createStore({
+            const store = createActiveStore({
                 withRtcManager: true,
                 initialState: {
                     organization: { data: organization, isFetching: false, error: null },
@@ -107,7 +120,7 @@ describe("middleware", () => {
             store.dispatch(doRtcAnalyticsCustomEventsInitialize());
             store.dispatch(setDisplayName({ displayName: "Trogdor" }));
 
-            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+            expect(sendEvent).toHaveBeenCalledWith(
                 "displayName",
                 expect.objectContaining({ displayName: "[[redacted]]" }),
             );
@@ -115,9 +128,9 @@ describe("middleware", () => {
     });
     describe("actions", () => {
         it("sends roomSessionId on newClient, which recording and transcribing also list", () => {
-            const store = createStore({ withRtcManager: true });
+            const store = createActiveStore({ withRtcManager: true });
             store.dispatch(doRtcAnalyticsCustomEventsInitialize());
-            mockRtcManager.sendStatsCustomEvent.mockClear();
+            sendEvent.mockClear();
 
             store.dispatch(
                 signalEvents.newClient({
@@ -126,14 +139,13 @@ describe("middleware", () => {
                 }),
             );
 
-            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+            expect(sendEvent).toHaveBeenCalledWith(
                 "roomSessionId",
                 expect.objectContaining({ roomSessionId: "new-session-id" }),
             );
         });
 
         it("sends sfuServer on roomJoined, even without an RtcManager, but not again for the same server", () => {
-            const sendEvent = jest.spyOn(rtcStats, "sendEvent").mockImplementation(() => undefined);
             const store = createStore();
 
             const roomJoinedEvent = () =>
@@ -168,45 +180,83 @@ describe("middleware", () => {
             store.dispatch(roomJoinedEvent());
 
             expect(sendEvent).not.toHaveBeenCalled();
-            sendEvent.mockRestore();
         });
     });
     describe("connection statuses", () => {
         it("sends signalConnectionStatus on every change after initialization", () => {
-            const store = createStore({ withRtcManager: true, withSignalConnection: true });
+            const store = createActiveStore({ withRtcManager: true, withSignalConnection: true });
             store.dispatch(doRtcAnalyticsCustomEventsInitialize());
-            mockRtcManager.sendStatsCustomEvent.mockClear();
+            sendEvent.mockClear();
 
             store.dispatch(socketReconnecting());
             store.dispatch(socketDisconnected());
 
-            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+            expect(sendEvent).toHaveBeenCalledWith(
                 "signalConnectionStatus",
                 expect.objectContaining({ status: "reconnecting" }),
             );
-            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+            expect(sendEvent).toHaveBeenCalledWith(
                 "signalConnectionStatus",
                 expect.objectContaining({ status: "disconnected" }),
             );
         });
 
         it("sends rtcConnectionStatus when it changes", () => {
-            const store = createStore({ withRtcManager: true, withSignalConnection: true });
+            const store = createActiveStore({ withRtcManager: true, withSignalConnection: true });
             store.dispatch(doRtcAnalyticsCustomEventsInitialize());
-            mockRtcManager.sendStatsCustomEvent.mockClear();
+            sendEvent.mockClear();
 
             store.dispatch(socketReconnecting());
 
-            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
-                "rtcConnectionStatus",
+            expect(sendEvent).toHaveBeenCalledWith("rtcConnectionStatus", {
+                status: "reconnecting",
+                _time: expect.any(Number),
+            });
+        });
+    });
+
+    describe("without an RtcManager", () => {
+        it("gives an empty rtcConnectionStatus while the rtc status is inactive", () => {
+            const store = createStore();
+
+            expect(rtcAnalyticsCustomEvents.rtcConnectionStatus.getValue(store.getState())).toBe("");
+        });
+
+        it("sends changes to rtcstats, after setting the room without its query", () => {
+            const setRoomUrl = jest.spyOn(rtcStats, "setRoomUrl").mockImplementation(() => {});
+            const store = createActiveStore({
+                withSignalConnection: true,
+                initialState: {
+                    app: { ...appInitialState, roomUrl: "https://acme.whereby.com/room-b?roomKey=secret" },
+                },
+            });
+
+            store.dispatch(socketReconnecting());
+
+            expect(sendEvent).toHaveBeenCalledWith(
+                "signalConnectionStatus",
                 expect.objectContaining({ status: "reconnecting" }),
             );
+            expect(setRoomUrl).toHaveBeenCalledWith("https://acme.whereby.com/room-b");
+            expect(setRoomUrl.mock.invocationCallOrder[0]).toBeLessThan(sendEvent.mock.invocationCallOrder[0]);
+            setRoomUrl.mockRestore();
+        });
+    });
+
+    describe("after leave", () => {
+        it("doesn't send, since rtcstats is closed", () => {
+            const store = createStore({ withRtcManager: true, withSignalConnection: true });
+
+            store.dispatch(socketReconnecting());
+
+            expect(sendEvent).not.toHaveBeenCalled();
+            expect(mockRtcManager.sendStatsCustomEvent).not.toHaveBeenCalled();
         });
     });
 
     describe("before the RtcManager is initialized", () => {
         it("sends changes, and initialization doesn't send them again", () => {
-            const store = createStore({
+            const store = createActiveStore({
                 withRtcManager: true,
                 withSignalConnection: true,
                 initialState: {
@@ -216,17 +266,16 @@ describe("middleware", () => {
 
             store.dispatch(socketReconnecting());
 
-            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+            expect(sendEvent).toHaveBeenCalledWith(
                 "signalConnectionStatus",
                 expect.objectContaining({ status: "reconnecting" }),
             );
-            mockRtcManager.sendStatsCustomEvent.mockClear();
+            sendEvent.mockClear();
 
             store.dispatch(rtcManagerInitialized());
 
-            const sentEvents = mockRtcManager.sendStatsCustomEvent.mock.calls.map(([type]) => type);
-            expect(sentEvents).toContain("insightsStats");
-            expect(sentEvents).not.toContain("signalConnectionStatus");
+            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith("insightsStats", expect.any(Object));
+            expect(sendEvent.mock.calls.map(([type]) => type)).not.toContain("signalConnectionStatus");
         });
     });
 
@@ -236,11 +285,10 @@ describe("middleware", () => {
             stream.addTrack({ id: "screen-track", kind: "video", label: "Screen" } as MediaStreamTrack);
             return stream;
         };
-        const screenshareEvents = () =>
-            mockRtcManager.sendStatsCustomEvent.mock.calls.filter(([type]) => type === "localScreenshareStream");
+        const screenshareEvents = () => sendEvent.mock.calls.filter(([type]) => type === "localScreenshareStream");
 
         it("sends only the tracks on initialization while screensharing", () => {
-            const store = createStore({
+            const store = createActiveStore({
                 withRtcManager: true,
                 initialState: {
                     localScreenshare: { status: "active", stream: screenshareStream() },
@@ -258,7 +306,7 @@ describe("middleware", () => {
         });
 
         it("sends nothing on initialization without a screenshare", () => {
-            const store = createStore({ withRtcManager: true });
+            const store = createActiveStore({ withRtcManager: true });
 
             store.dispatch(doRtcAnalyticsCustomEventsInitialize());
 
@@ -267,14 +315,14 @@ describe("middleware", () => {
 
         it("sends an empty value when the screenshare stops", () => {
             const stream = screenshareStream();
-            const store = createStore({
+            const store = createActiveStore({
                 withRtcManager: true,
                 initialState: {
                     localScreenshare: { status: "active", stream },
                 },
             });
             store.dispatch(doRtcAnalyticsCustomEventsInitialize());
-            mockRtcManager.sendStatsCustomEvent.mockClear();
+            sendEvent.mockClear();
 
             store.dispatch(stopScreenshare({ stream }));
 
@@ -285,29 +333,29 @@ describe("middleware", () => {
 
     describe("values with actions", () => {
         it("doesn't send an object value again when it hasn't changed", () => {
-            const store = createStore({ withRtcManager: true });
+            const store = createActiveStore({ withRtcManager: true });
             store.dispatch(doRtcAnalyticsCustomEventsInitialize());
-            mockRtcManager.sendStatsCustomEvent.mockClear();
+            sendEvent.mockClear();
 
             store.dispatch(signalEvents.newClient({ client: randomSignalClient() }));
 
-            expect(mockRtcManager.sendStatsCustomEvent).not.toHaveBeenCalledWith("recording", expect.anything());
-            expect(mockRtcManager.sendStatsCustomEvent).not.toHaveBeenCalledWith("transcribing", expect.anything());
+            expect(sendEvent).not.toHaveBeenCalledWith("recording", expect.anything());
+            expect(sendEvent).not.toHaveBeenCalledWith("transcribing", expect.anything());
         });
 
         it("sends transcribing when live transcription starts and stops", () => {
-            const store = createStore({ withRtcManager: true });
+            const store = createActiveStore({ withRtcManager: true });
             store.dispatch(doRtcAnalyticsCustomEventsInitialize());
             store.dispatch(transcribingRequestStarted());
-            mockRtcManager.sendStatsCustomEvent.mockClear();
+            sendEvent.mockClear();
 
             store.dispatch(signalEvents.liveTranscriptionStarted({ transcriptionId: "transcription-id" }));
 
-            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+            expect(sendEvent).toHaveBeenCalledWith(
                 "transcribing",
                 expect.objectContaining({ local: false, cloud: true }),
             );
-            mockRtcManager.sendStatsCustomEvent.mockClear();
+            sendEvent.mockClear();
 
             store.dispatch(
                 signalEvents.liveTranscriptionStopped({
@@ -316,29 +364,26 @@ describe("middleware", () => {
                 }),
             );
 
-            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+            expect(sendEvent).toHaveBeenCalledWith(
                 "transcribing",
                 expect.objectContaining({ local: false, cloud: false }),
             );
         });
 
         it("sends recording when the cloud recording starts and stops", () => {
-            const store = createStore({ withRtcManager: true });
+            const store = createActiveStore({ withRtcManager: true });
             store.dispatch(doRtcAnalyticsCustomEventsInitialize());
             store.dispatch(recordingRequestStarted());
-            mockRtcManager.sendStatsCustomEvent.mockClear();
+            sendEvent.mockClear();
 
             store.dispatch(signalEvents.newClient({ client: randomSignalClient({ role: { roleName: "recorder" } }) }));
 
-            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
-                "recording",
-                expect.objectContaining({ local: false, cloud: true }),
-            );
-            mockRtcManager.sendStatsCustomEvent.mockClear();
+            expect(sendEvent).toHaveBeenCalledWith("recording", expect.objectContaining({ local: false, cloud: true }));
+            sendEvent.mockClear();
 
             store.dispatch(signalEvents.cloudRecordingStopped());
 
-            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+            expect(sendEvent).toHaveBeenCalledWith(
                 "recording",
                 expect.objectContaining({ local: false, cloud: false }),
             );

@@ -16,7 +16,14 @@ import { selectSignalConnectionRaw, selectSignalConnectionSocket, socketReconnec
 import { createReactor, startAppListening } from "../../listenerMiddleware";
 import { selectRemoteClients, streamStatusUpdated } from "../remoteParticipants";
 import { StreamState } from "../../../RoomParticipant";
-import { selectAppIsNodeSdk, selectAppIsActive, doAppStart, doAppStop, selectAppIgnoreBreakoutGroups } from "../app";
+import {
+    selectAppIsNodeSdk,
+    selectAppIsActive,
+    selectAppRoomUrl,
+    doAppStart,
+    doAppStop,
+    selectAppIgnoreBreakoutGroups,
+} from "../app";
 
 import {
     selectIsCameraEnabled,
@@ -242,10 +249,20 @@ export const doConnectRtc = createAppThunk(() => (dispatch, getState) => {
     dispatch(rtcDispatcherCreated(rtcManagerDispatcher));
 });
 
+// before the room's URL is cleared: buffered leftover events go to this room with its original rtcstats client id
+const endRtcStatsSession = () => {
+    rtcStats.server.endSession();
+    rtcStats.setRoomUrl(null);
+};
+
 export const doDisconnectRtc = createAppThunk(() => (dispatch, getState) => {
     const { rtcManager } = selectRtcConnectionRaw(getState());
-    if (rtcManager) {
-        rtcManager.disconnectAll();
+    try {
+        rtcManager?.disconnectAll();
+    } finally {
+        // after the teardown, so its events still go to this room's rtcstats session
+        rtcManager?.rtcStatsDisconnect();
+        endRtcStatsSession();
     }
     dispatch(rtcDisconnected());
 });
@@ -365,6 +382,12 @@ export const selectRtcManager = (state: RootState) => state.rtcConnection.rtcMan
 export const selectRtcDispatcherCreated = (state: RootState) => state.rtcConnection.dispatcherCreated;
 export const selectRtcIsCreatingDispatcher = (state: RootState) => state.rtcConnection.isCreatingDispatcher;
 export const selectRtcStatus = (state: RootState) => state.rtcConnection.status;
+// core doesn't run on the room's page, so give rtcstats the room's origin and path; its query can hold a room key
+export const selectRtcStatsRoomUrl = createSelector(selectAppRoomUrl, (roomUrl) => {
+    if (!roomUrl) return null;
+    const url = new URL(roomUrl);
+    return url.origin + url.pathname;
+});
 export const selectIsAcceptingStreams = (state: RootState) => state.rtcConnection.isAcceptingStreams;
 export const selectIsAudioOnlyModeEnabled = (state: RootState) => state.rtcConnection.isAudioOnlyModeEnabled;
 
@@ -416,22 +439,21 @@ startAppListening({
     },
 });
 
-// core doesn't run on the room's page, so give rtcstats the room's origin and path; its query can hold a room key
 startAppListening({
     actionCreator: doAppStart,
-    effect: ({ payload }) => {
-        const roomUrl = new URL(payload.roomUrl);
-        rtcStats.setRoomUrl(roomUrl.origin + roomUrl.pathname);
+    effect: (_, { getState }) => {
+        rtcStats.setRoomUrl(selectRtcStatsRoomUrl(getState()));
     },
 });
 
 startAppListening({
     actionCreator: doAppStop,
     effect: (_, { getState }) => {
-        const rtcManager = selectRtcManager(getState());
+        // otherwise doDisconnectRtc closes rtcstats and ends the session
+        if (selectShouldDisconnectRtc(getState())) return;
 
-        rtcManager?.rtcStatsDisconnect();
-        rtcStats.setRoomUrl(null);
+        selectRtcManager(getState())?.rtcStatsDisconnect();
+        endRtcStatsSession();
     },
 });
 
