@@ -14,10 +14,20 @@ class MockWebSocket {
     static OPEN = 1;
     static CLOSED = 3;
     readyState = 0;
+    url: string;
+    onopen?: () => void;
     onclose?: (e: Partial<CloseEvent>) => void;
     constructor(url: string, protocol: string) {
         mockWebSocketConstructor(url, protocol);
+        this.url = url;
         sockets.push(this);
+    }
+    opened() {
+        this.readyState = MockWebSocket.OPEN;
+        this.onopen?.();
+    }
+    sent() {
+        return this.send.mock.calls.map(([data]: [string]) => JSON.parse(data));
     }
     send = jest.fn();
     close = jest.fn();
@@ -130,6 +140,128 @@ describe("rtcStatsService", () => {
             rtcStats.server.connect();
 
             expect(sockets).toHaveLength(2);
+        });
+    });
+    describe("endSession", () => {
+        beforeEach(() => {
+            jest.spyOn(console, "info").mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        const customEvent = (type: string, value: unknown) =>
+            rtcStats.server.trace("customEvent", null, { type, value });
+        const customEventTypes = (socket: MockWebSocket) =>
+            socket
+                .sent()
+                .filter(([kind]: [string]) => kind === "customEvent")
+                .map(([, , { type }]: [string, null, { type: string }]) => type);
+
+        it("sends the leftover events on a connection to the ended room, and none to the next room", () => {
+            rtcStats.setRoomUrl("https://acme.whereby.com/room-a");
+            rtcStats.server.connect();
+            sockets[0].opened();
+            customEvent("organizationId", { organizationId: "1" });
+            sockets[0].closedByServer(1006);
+            customEvent("signalConnectionStatus", { status: "disconnected" });
+            const firstClientInfo = sockets[0].sent()[0][2];
+
+            rtcStats.server.endSession();
+            rtcStats.setRoomUrl("https://acme.whereby.com/room-b");
+            rtcStats.server.connect();
+
+            const [, drain, next] = sockets;
+            expect(drain.url).toContain(encodeURIComponent("https://acme.whereby.com/room-a"));
+            expect(next.url).toContain(encodeURIComponent("https://acme.whereby.com/room-b"));
+
+            drain.opened();
+            expect(drain.sent()[0][2]).toEqual({ id: firstClientInfo.id, connectionNumber: 2 });
+            expect(customEventTypes(drain)).toEqual(["organizationId", "signalConnectionStatus"]);
+            expect(drain.close).toHaveBeenCalled();
+
+            next.opened();
+            expect(next.sent()[0][2]).toEqual({ id: expect.any(String), connectionNumber: 1 });
+            expect(next.sent()[0][2].id).not.toBe(firstClientInfo.id);
+            expect(customEventTypes(next)).toEqual([]);
+        });
+
+        it("ends the session when the room's URL changes to another room", () => {
+            rtcStats.setRoomUrl("https://acme.whereby.com/room-a");
+            customEvent("signalConnectionStatus", { status: "connecting" });
+
+            rtcStats.setRoomUrl("https://acme.whereby.com/room-b");
+            rtcStats.server.connect();
+
+            const [drain, next] = sockets;
+            expect(drain.url).toContain(encodeURIComponent("https://acme.whereby.com/room-a"));
+            drain.opened();
+            expect(customEventTypes(drain)).toEqual(["signalConnectionStatus"]);
+            expect(next.url).toContain(encodeURIComponent("https://acme.whereby.com/room-b"));
+            next.opened();
+            expect(customEventTypes(next)).toEqual([]);
+        });
+
+        it("doesn't end the session when the room's URL is cleared or set again", () => {
+            rtcStats.setRoomUrl("https://acme.whereby.com/room-a");
+            customEvent("signalConnectionStatus", { status: "connecting" });
+
+            rtcStats.setRoomUrl("https://acme.whereby.com/room-a");
+            rtcStats.setRoomUrl(null);
+            rtcStats.setRoomUrl("https://acme.whereby.com/room-a");
+            rtcStats.server.connect();
+
+            expect(sockets).toHaveLength(1);
+            sockets[0].opened();
+            expect(customEventTypes(sockets[0])).toEqual(["signalConnectionStatus"]);
+        });
+
+        describe("when the ended room's connection doesn't open", () => {
+            beforeEach(() => {
+                jest.useFakeTimers();
+                rtcStats.setRoomUrl("https://acme.whereby.com/room-a");
+                customEvent("signalConnectionStatus", { status: "disconnected" });
+                rtcStats.server.endSession();
+            });
+
+            afterEach(() => {
+                jest.useRealTimers();
+            });
+
+            it("keeps trying, closing an attempt that hasn't opened after 10 seconds", () => {
+                sockets[0].closedByServer(1006);
+                jest.advanceTimersByTime(1000);
+                jest.advanceTimersByTime(10000);
+                expect(sockets[1].close).toHaveBeenCalled();
+                sockets[1].closedByServer(1006);
+                jest.advanceTimersByTime(2000);
+
+                sockets[2].opened();
+
+                expect(customEventTypes(sockets[2])).toEqual(["signalConnectionStatus"]);
+            });
+
+            it("drops the leftover events after a minute", () => {
+                for (let second = 0; second < 70; second++) {
+                    const latest = sockets[sockets.length - 1];
+                    if (latest.readyState !== MockWebSocket.CLOSED) latest.closedByServer(1006);
+                    jest.advanceTimersByTime(1000);
+                }
+
+                // attempts at 0, 1, 3, 7, 15, 23, 31, 39, 47 and 55 seconds
+                expect(sockets).toHaveLength(10);
+            });
+        });
+
+        it("opens no extra connection when nothing is left over", () => {
+            rtcStats.server.connect();
+            sockets[0].opened();
+            customEvent("organizationId", { organizationId: "1" });
+
+            rtcStats.server.endSession();
+
+            expect(sockets).toHaveLength(1);
         });
     });
 });

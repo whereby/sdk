@@ -22,7 +22,7 @@ import { initialLocalMediaState, toggleCameraEnabled } from "../../slices/localM
 import { localScreenshareSliceInitialState } from "../../slices/localScreenshare";
 import { diff } from "deep-object-diff";
 import { coreVersion } from "../../../version";
-import { doAppStart, doAppStop } from "../../slices/app";
+import { doAppStart, doAppStop, initialState as appInitialState } from "../../slices/app";
 import { signalEvents } from "../../slices/signalConnection";
 import { rtcEvents } from "../../slices/rtcConnection/actions";
 
@@ -582,23 +582,49 @@ describe("middleware", () => {
     });
 
     describe("doAppStop", () => {
-        it("closes the rtcstats connection", () => {
+        it("closes rtcstats and ends its session once, after the peer connections are closed", () => {
             const store = createStore({
                 withRtcManager: true,
+                initialState: { app: { ...appInitialState, isActive: true } },
             });
             const rtcManager = selectRtcManager(store.getState());
+            jest.mocked(rtcStats.server.endSession).mockClear();
 
             store.dispatch(doAppStop());
 
-            expect(rtcManager?.rtcStatsDisconnect).toHaveBeenCalled();
+            expect(rtcStats.server.endSession).toHaveBeenCalledTimes(1);
+            const disconnectAllOrder = jest.mocked(rtcManager!.disconnectAll).mock.invocationCallOrder.at(-1)!;
+            expect(jest.mocked(rtcManager!.rtcStatsDisconnect).mock.invocationCallOrder.at(-1)).toBeGreaterThan(
+                disconnectAllOrder,
+            );
+            expect(jest.mocked(rtcStats.server.endSession).mock.invocationCallOrder[0]).toBeGreaterThan(
+                disconnectAllOrder,
+            );
         });
 
-        it("clears the room's URL for rtcstats", () => {
+        it("closes rtcstats and ends its session even if the RTC teardown throws", () => {
+            const store = createStore({ withRtcManager: true });
+            jest.mocked(rtcStats.server.endSession).mockClear();
+            mockRtcManager.disconnectAll.mockImplementationOnce(() => {
+                throw new Error("teardown failed");
+            });
+
+            expect(() => store.dispatch(doDisconnectRtc())).toThrow("teardown failed");
+            expect(mockRtcManager.rtcStatsDisconnect).toHaveBeenCalledTimes(1);
+            expect(rtcStats.server.endSession).toHaveBeenCalledTimes(1);
+        });
+
+        it("without an RtcManager, ends the rtcstats session, then clears the room's URL", () => {
             const store = createStore();
+            jest.mocked(rtcStats.server.endSession).mockClear();
+            jest.mocked(rtcStats.setRoomUrl).mockClear();
 
             store.dispatch(doAppStop());
 
-            expect(rtcStats.setRoomUrl).toHaveBeenCalledWith(null);
+            expect(rtcStats.setRoomUrl).toHaveBeenLastCalledWith(null);
+            expect(jest.mocked(rtcStats.server.endSession).mock.invocationCallOrder.at(-1)).toBeLessThan(
+                jest.mocked(rtcStats.setRoomUrl).mock.invocationCallOrder.at(-1)!,
+            );
         });
     });
 
