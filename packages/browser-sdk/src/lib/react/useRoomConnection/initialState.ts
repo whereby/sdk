@@ -42,6 +42,7 @@ export const initialState: RoomConnectionState = {
         running: [],
     },
     roomSessionId: null,
+    kickReason: null,
     screenshares: [],
     connectionStatus: "ready",
     connectionError: null,
