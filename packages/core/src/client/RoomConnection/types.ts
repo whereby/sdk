@@ -3,6 +3,7 @@ import {
     ChatFileShare,
     ChatMessageMention,
     ChatMessage as SignalChatMessage,
+    KickReason,
     KnockResponse,
 } from "@whereby.com/media";
 import { LocalParticipant, RemoteParticipant, Screenshare } from "../../RoomParticipant";
@@ -25,6 +26,7 @@ export type {
     RoomJoinedSuccess,
     ChatFileShare,
     ChatMessageMention,
+    KickReason,
     KnockResponse,
     KnockResponseSender,
     RoomIntegrationProps,
@@ -193,6 +195,12 @@ export interface RoomConnectionState {
      * only know it after joining.
      */
     isLocked: boolean | null;
+    /**
+     * Why you were removed from the room, when `connectionStatus` is `"kicked"`: `"end-meeting"` when the host ended
+     * the meeting for everyone, `"kick"` when the host removed you. Null until you're kicked, and cleared when you join
+     * again.
+     */
+    kickReason: KickReason | null;
     liveStream?: LiveStreamState;
     liveCaptions?: LiveCaptionsState;
     liveTranscription?: LiveTranscriptionState;

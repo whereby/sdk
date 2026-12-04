@@ -1,5 +1,5 @@
 import { PayloadAction, createSelector, createSlice } from "@reduxjs/toolkit";
-import { KnockResponse, hasGetDisplayMedia } from "@whereby.com/media";
+import { KickReason, KnockResponse, hasGetDisplayMedia } from "@whereby.com/media";
 
 import { createReactor, startAppListening } from "../../listenerMiddleware";
 import { selectRoomConnectionError, selectRoomConnectionIsRejoining, selectRoomConnectionStatus } from "./selectors";
@@ -63,6 +63,7 @@ export interface RoomConnectionState {
     knockResponse: KnockResponse | null;
     knockResponses: KnockResponse[];
     isRejoining: boolean;
+    kickReason: KickReason | null;
 }
 
 export const roomConnectionSliceInitialState: RoomConnectionState = {
@@ -72,6 +73,7 @@ export const roomConnectionSliceInitialState: RoomConnectionState = {
     knockResponse: null,
     knockResponses: [],
     isRejoining: false,
+    kickReason: null,
 };
 
 const isKnockInProgress = (status: ConnectionStatus) => status === "knocking" || status === "knock_on_hold";
@@ -179,10 +181,11 @@ export const roomConnectionSlice = createSlice({
                 session: null,
             };
         });
-        builder.addCase(signalEvents.clientKicked, (state) => {
+        builder.addCase(signalEvents.clientKicked, (state, action) => {
             return {
                 ...state,
                 status: "kicked",
+                kickReason: action.payload.reasonId ?? null,
             };
         });
         builder.addCase(signalEvents.roomLeft, (state) => {

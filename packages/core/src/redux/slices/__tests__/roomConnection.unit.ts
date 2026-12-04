@@ -29,6 +29,7 @@ describe("roomConnectionSlice", () => {
                         knockResponse: null,
                         knockResponses: [],
                         isRejoining: false,
+                        kickReason: null,
                     });
                 });
 
@@ -48,6 +49,7 @@ describe("roomConnectionSlice", () => {
                         knockResponse: null,
                         knockResponses: [],
                         isRejoining: false,
+                        kickReason: null,
                     });
                 });
             });
@@ -87,6 +89,7 @@ describe("roomConnectionSlice", () => {
                         knockResponse: null,
                         knockResponses: [],
                         isRejoining: false,
+                        kickReason: null,
                     });
                 });
             });
@@ -108,7 +111,18 @@ describe("roomConnectionSlice", () => {
                     knockResponse: null,
                     knockResponses: [],
                     isRejoining: false,
+                    kickReason: null,
                 });
+            });
+
+            it.each(["kick", "end-meeting"] as const)("should keep the reason %s", (reasonId) => {
+                const result = roomConnectionSlice.reducer(
+                    { ...roomConnectionSliceInitialState, status: "connected" },
+                    signalEvents.clientKicked({ clientId: "abcd-1234", reasonId }),
+                );
+
+                expect(result.status).toEqual("kicked");
+                expect(result.kickReason).toEqual(reasonId);
             });
         });
 

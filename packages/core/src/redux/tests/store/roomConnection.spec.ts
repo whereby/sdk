@@ -8,9 +8,10 @@ import {
     roomConnectionSliceInitialState,
     ConnectionStatus,
 } from "../../slices/roomConnection";
-import { initialState as appInitialState } from "../../slices/app";
+import { doAppStart, initialState as appInitialState } from "../../slices/app";
 import { localParticipantSliceInitialState } from "../../slices/localParticipant";
 import { signalEvents } from "../../slices/signalConnection/actions";
+import { rootReducer } from "../../store";
 import { addAppListener } from "../../listenerMiddleware";
 import { diff } from "deep-object-diff";
 import { randomSignalClient } from "../../../__mocks__/appMocks";
@@ -36,6 +37,7 @@ describe("actions", () => {
                         knockResponse: null,
                         knockResponses: [],
                         isRejoining: false,
+                        kickReason: null,
                     },
                 },
             });
@@ -64,6 +66,7 @@ describe("actions", () => {
                         knockResponse: null,
                         knockResponses: [],
                         isRejoining: false,
+                        kickReason: null,
                     },
                 },
             });
@@ -124,6 +127,38 @@ describe("actions", () => {
             expect(store.getState().roomConnection.status).toEqual("kicked");
             expect(store.getState().app.isActive).toEqual(false);
         });
+
+        it.each(["kick", "end-meeting"] as const)(
+            "should keep the reason %s after disconnecting, and clear it on rejoin",
+            (reasonId) => {
+                const store = createStore({
+                    withSignalConnection: true,
+                    connectToRoom: true,
+                    initialState: {
+                        app: { ...appInitialState, isActive: true },
+                    },
+                });
+
+                store.dispatch(signalEvents.clientKicked({ clientId: "self-client-id", reasonId }));
+                store.dispatch(signalEvents.disconnect({ willReconnect: false }));
+
+                expect(store.getState().roomConnection.status).toEqual("kicked");
+                expect(store.getState().roomConnection.kickReason).toEqual(reasonId);
+
+                // Through the root reducer alone: dispatching doAppStart on the store would start the whole join.
+                const rejoined = rootReducer(
+                    store.getState(),
+                    doAppStart({
+                        displayName: "Test",
+                        externalId: null,
+                        roomKey: null,
+                        roomUrl: "https://example.whereby.com/test",
+                    }),
+                );
+
+                expect(rejoined.roomConnection.kickReason).toBeNull();
+            },
+        );
     });
 
     describe("signalEvents.knockHandled", () => {
@@ -144,6 +179,7 @@ describe("actions", () => {
                         knockResponse: knockResponses[knockResponses.length - 1] ?? null,
                         knockResponses,
                         isRejoining: false,
+                        kickReason: null,
                     },
                 },
             });
