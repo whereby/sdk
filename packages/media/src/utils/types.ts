@@ -160,8 +160,18 @@ export interface NewClientEvent {
     };
 }
 
+export type KickReason =
+    | "kick"
+    | "block"
+    | "end-meeting"
+    | "time-limit"
+    | "concurrency-controls"
+    | "agent-no-longer-in-use"
+    | "quota-exhausted";
+
 export interface ClientKickedEvent {
     clientId: string;
+    reasonId?: KickReason;
 }
 
 export interface KnockerLeftEvent {
