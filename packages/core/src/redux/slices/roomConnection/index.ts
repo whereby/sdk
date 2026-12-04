@@ -62,6 +62,7 @@ export interface RoomConnectionState {
     error: string | null;
     knockResponse: KnockResponse | null;
     isRejoining: boolean;
+    kickReason: string | null;
 }
 
 export const roomConnectionSliceInitialState: RoomConnectionState = {
@@ -70,6 +71,7 @@ export const roomConnectionSliceInitialState: RoomConnectionState = {
     error: null,
     knockResponse: null,
     isRejoining: false,
+    kickReason: null,
 };
 
 export interface RoomRejoinedPayload {
@@ -164,10 +166,11 @@ export const roomConnectionSlice = createSlice({
                 session: null,
             };
         });
-        builder.addCase(signalEvents.clientKicked, (state) => {
+        builder.addCase(signalEvents.clientKicked, (state, action) => {
             return {
                 ...state,
                 status: "kicked",
+                kickReason: action.payload.reasonId ?? null,
             };
         });
         builder.addCase(signalEvents.roomLeft, (state) => {
