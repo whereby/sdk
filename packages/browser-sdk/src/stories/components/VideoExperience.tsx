@@ -1075,6 +1075,15 @@ export default function VideoExperience({
             )}
             {connectionStatus === "leaving" && <span>Leaving...</span>}
             {connectionStatus === "disconnected" && <span>Disconnected</span>}
+            {connectionStatus === "kicked" && (
+                <span>
+                    {state.kickReason === "end-meeting"
+                        ? "The host ended the meeting for everyone"
+                        : state.kickReason === "kick"
+                          ? "The host removed you from the room"
+                          : `Removed from the room (${state.kickReason ?? "no reason given"})`}
+                </span>
+            )}
             {["kicked", "left"].includes(connectionStatus) && (
                 <button onClick={() => joinRoom()}>Re-join {connectionStatus} room</button>
             )}
