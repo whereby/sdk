@@ -1,6 +1,13 @@
 import { createStore, mockSignalEmit } from "../store.setup";
 import { KnockResponse } from "@whereby.com/media";
-import { doKnockRoom, doCancelKnock, doConnectRoom, roomRejoined, ConnectionStatus } from "../../slices/roomConnection";
+import {
+    doKnockRoom,
+    doCancelKnock,
+    doConnectRoom,
+    roomRejoined,
+    roomConnectionSliceInitialState,
+    ConnectionStatus,
+} from "../../slices/roomConnection";
 import { initialState as appInitialState } from "../../slices/app";
 import { localParticipantSliceInitialState } from "../../slices/localParticipant";
 import { signalEvents } from "../../slices/signalConnection/actions";
@@ -74,6 +81,31 @@ describe("actions", () => {
 
             expect(() => store.dispatch(doKnockRoom())).toThrow("Room is not locked, knock aborted");
             expect(mockSignalEmit).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("doCancelKnock", () => {
+        it.each(["knocking", "knock_on_hold"] as const)("cancels the knock from %s", (status) => {
+            const store = createStore({
+                withSignalConnection: true,
+                initialState: { roomConnection: { ...roomConnectionSliceInitialState, status } },
+            });
+
+            store.dispatch(doCancelKnock());
+
+            expect(mockSignalEmit).toHaveBeenCalledWith("cancel_room_knock");
+            expect(store.getState().roomConnection.status).toEqual("ready");
+        });
+
+        it.each(["room_locked", "knock_rejected", "connected"] as const)("does nothing from %s", (status) => {
+            const store = createStore({
+                withSignalConnection: true,
+                initialState: { roomConnection: { ...roomConnectionSliceInitialState, status } },
+            });
+
+            expect(() => store.dispatch(doCancelKnock())).toThrow("Not knocking, cancel knock aborted");
+            expect(mockSignalEmit).not.toHaveBeenCalled();
+            expect(store.getState().roomConnection.status).toEqual(status);
         });
     });
 
