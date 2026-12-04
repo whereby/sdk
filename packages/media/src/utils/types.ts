@@ -156,6 +156,7 @@ export interface NewClientEvent {
 
 export interface ClientKickedEvent {
     clientId: string;
+    reasonId?: string;
 }
 
 export interface KnockerLeftEvent {
