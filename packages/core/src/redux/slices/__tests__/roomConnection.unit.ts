@@ -27,6 +27,7 @@ describe("roomConnectionSlice", () => {
                         session: null,
                         error: null,
                         knockResponse: null,
+                        knockResponses: [],
                         isRejoining: false,
                     });
                 });
@@ -45,6 +46,7 @@ describe("roomConnectionSlice", () => {
                         session: null,
                         error: "room_full",
                         knockResponse: null,
+                        knockResponses: [],
                         isRejoining: false,
                     });
                 });
@@ -83,6 +85,7 @@ describe("roomConnectionSlice", () => {
                         session: null,
                         error: null,
                         knockResponse: null,
+                        knockResponses: [],
                         isRejoining: false,
                     });
                 });
@@ -103,6 +106,7 @@ describe("roomConnectionSlice", () => {
                     session: null,
                     error: null,
                     knockResponse: null,
+                    knockResponses: [],
                     isRejoining: false,
                 });
             });

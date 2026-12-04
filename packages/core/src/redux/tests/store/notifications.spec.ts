@@ -132,6 +132,7 @@ describe("reactors", () => {
                         session: null,
                         error: null,
                         knockResponse: null,
+                        knockResponses: [],
                         isRejoining,
                     },
                 },

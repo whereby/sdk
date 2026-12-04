@@ -59,4 +59,20 @@ describe("reducer", () => {
             });
         });
     });
+
+    describe("signalEvents.knockerLeft", () => {
+        it("removes the knocker from waitingParticipants", () => {
+            const state = waitingParticipantsSlice.reducer(
+                {
+                    waitingParticipants: [
+                        { id: "knocker-1", displayName: "Knocker 1" },
+                        { id: "knocker-2", displayName: "Knocker 2" },
+                    ],
+                },
+                signalEvents.knockerLeft({ clientId: "knocker-1" }),
+            );
+
+            expect(state).toEqual({ waitingParticipants: [{ id: "knocker-2", displayName: "Knocker 2" }] });
+        });
+    });
 });

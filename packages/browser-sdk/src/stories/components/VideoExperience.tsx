@@ -103,6 +103,8 @@ export default function VideoExperience({
         isMicrophoneEnabled,
         roomSessionId,
         isLocked,
+        knockResponse,
+        knockResponses,
     } = state;
     const {
         knock,
@@ -473,13 +475,24 @@ export default function VideoExperience({
                     <button onClick={() => knock()}>Knock</button>
                 </div>
             )}
-            {connectionStatus === "knocking" && (
+            {(connectionStatus === "knocking" || connectionStatus === "knock_on_hold") && (
                 <div>
-                    <span>Knocking...</span>
+                    <span>{connectionStatus === "knock_on_hold" ? "On hold..." : "Knocking..."}</span>
                     <button onClick={() => cancelKnock()}>Cancel</button>
+                    {knockResponses.length > 0 && (
+                        <ul>
+                            {knockResponses.map((response, index) => (
+                                <li key={index}>
+                                    {response.sender?.displayName ?? "Host"}: {response.message}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </div>
             )}
-            {connectionStatus === "knock_rejected" && <span>Rejected :(</span>}
+            {connectionStatus === "knock_rejected" && (
+                <span>Rejected :({knockResponse?.message && ` ${knockResponse.message}`}</span>
+            )}
             {connectionStatus === "connected" && (
                 <>
                     {waitingParticipants.length > 0 && (

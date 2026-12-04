@@ -149,6 +149,32 @@ describe("RoomConnectionClient", () => {
         });
     });
 
+    describe("subscribeToKnockResponses", () => {
+        it("triggers the knock responses listener", () => {
+            const callback = jest.fn();
+            const unsubscribe = client.subscribeToKnockResponses(callback);
+
+            storeSubscriber();
+            expect(callback).not.toHaveBeenCalled();
+
+            const knockResponses = [{ message: "Please wait" }, { message: "Please wait" }];
+            (mockStore.getState as jest.Mock).mockReturnValue({
+                ...initialState,
+                roomConnection: { ...initialState.roomConnection, knockResponses },
+            });
+            storeSubscriber();
+            expect(callback).toHaveBeenCalledWith(knockResponses);
+
+            unsubscribe();
+            (mockStore.getState as jest.Mock).mockReturnValue({
+                ...initialState,
+                roomConnection: { ...initialState.roomConnection, knockResponses: [] },
+            });
+            storeSubscriber();
+            expect(callback).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe("subscribeToConnectionError", () => {
         it("triggers the connection error listener", () => {
             const callback = jest.fn();
