@@ -3,6 +3,7 @@ import { doKnockRoom, doConnectRoom, roomRejoined } from "../../slices/roomConne
 import { initialState as appInitialState } from "../../slices/app";
 import { localParticipantSliceInitialState } from "../../slices/localParticipant";
 import { signalEvents } from "../../slices/signalConnection/actions";
+import { doAppStart } from "../../slices/app";
 import { addAppListener } from "../../listenerMiddleware";
 import { diff } from "deep-object-diff";
 import { randomSignalClient } from "../../../__mocks__/appMocks";
@@ -27,6 +28,7 @@ describe("actions", () => {
                         error: null,
                         knockResponse: null,
                         isRejoining: false,
+                        kickReason: null,
                     },
                 },
             });
@@ -54,6 +56,7 @@ describe("actions", () => {
                         error: null,
                         knockResponse: null,
                         isRejoining: false,
+                        kickReason: null,
                     },
                 },
             });
@@ -89,6 +92,36 @@ describe("actions", () => {
             expect(store.getState().roomConnection.status).toEqual("kicked");
             expect(store.getState().app.isActive).toEqual(false);
         });
+
+        it.each(["kick", "end-meeting"])(
+            "should keep the reason %s after disconnecting, and clear it on rejoin",
+            (reasonId) => {
+                const store = createStore({
+                    withSignalConnection: true,
+                    connectToRoom: true,
+                    initialState: {
+                        app: { ...appInitialState, isActive: true },
+                    },
+                });
+
+                store.dispatch(signalEvents.clientKicked({ clientId: "self-client-id", reasonId }));
+                store.dispatch(signalEvents.disconnect({ willReconnect: false }));
+
+                expect(store.getState().roomConnection.status).toEqual("kicked");
+                expect(store.getState().roomConnection.kickReason).toEqual(reasonId);
+
+                store.dispatch(
+                    doAppStart({
+                        displayName: "Test",
+                        externalId: null,
+                        roomKey: null,
+                        roomUrl: "https://example.whereby.com/test",
+                    }),
+                );
+
+                expect(store.getState().roomConnection.kickReason).toBeNull();
+            },
+        );
     });
 
     describe("signalEvents.knockHandled", () => {
@@ -105,6 +138,7 @@ describe("actions", () => {
                         error: null,
                         knockResponse: null,
                         isRejoining: false,
+                        kickReason: null,
                     },
                 },
             });

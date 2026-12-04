@@ -10,3 +10,4 @@ export const selectRoomConnectionStatus = (state: RootState) => state.roomConnec
 export const selectRoomConnectionError = (state: RootState) => state.roomConnection.error;
 export const selectRoomConnectionKnockResponse = (state: RootState) => state.roomConnection.knockResponse;
 export const selectRoomConnectionIsRejoining = (state: RootState) => state.roomConnection.isRejoining;
+export const selectRoomConnectionKickReason = (state: RootState) => state.roomConnection.kickReason;

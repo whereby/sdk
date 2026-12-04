@@ -133,6 +133,7 @@ describe("reactors", () => {
                         error: null,
                         knockResponse: null,
                         isRejoining,
+                        kickReason: null,
                     },
                 },
             });

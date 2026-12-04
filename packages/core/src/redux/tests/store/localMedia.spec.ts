@@ -844,6 +844,7 @@ describe("actions", () => {
                         error: null,
                         knockResponse: null,
                         isRejoining: true,
+                        kickReason: null,
                     },
                 },
             });

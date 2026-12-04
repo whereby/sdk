@@ -179,6 +179,12 @@ export interface RoomConnectionState {
      * only know it after joining.
      */
     isLocked: boolean | null;
+    /**
+     * Why you were removed from the room, when `connectionStatus` is `"kicked"`: `"end-meeting"` when the host ended
+     * the meeting for everyone, `"kick"` when the host removed you. The server can send other reasons too. Null until
+     * you're kicked, and cleared when you join again.
+     */
+    kickReason: string | null;
     liveStream?: LiveStreamState;
     liveCaptions?: LiveCaptionsState;
     liveTranscription?: LiveTranscriptionState;
