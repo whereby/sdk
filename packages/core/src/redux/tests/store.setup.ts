@@ -122,6 +122,7 @@ export function createStore({ initialState, withSignalConnection, withRtcManager
             error: null,
             status: "connected",
             knockResponse: null,
+            knockResponses: [],
             isRejoining: false,
             ...initialState.roomConnection,
         };

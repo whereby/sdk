@@ -74,6 +74,7 @@ import type {
     ChatMessage,
     CloudRecordingState,
     FileUpload,
+    KnockResponse,
     LiveCaptionsState,
     LiveTranscriptionState,
     LocalParticipantState,
@@ -141,6 +142,7 @@ export class RoomConnectionClient extends BaseClient<RoomConnectionState, RoomCo
     private remoteParticipantQualityReportSubscribers = new Set<(report: RemoteParticipantQualityReport) => void>();
     private localParticipantQualityReportSubscribers = new Set<(report: LocalParticipantQualityReport) => void>();
     private connectionStatusSubscribers = new Set<(status: ConnectionStatus) => void>();
+    private knockResponsesSubscribers = new Set<(knockResponses: KnockResponse[]) => void>();
     private liveStreamSubscribers = new Set<(status: { status: "streaming" } | undefined) => void>();
     private liveCaptionsSubscribers = new Set<(status: LiveCaptionsState | undefined) => void>();
     private liveTranscriptionSubscribers = new Set<(status: LiveTranscriptionState | undefined) => void>();
@@ -193,6 +195,10 @@ export class RoomConnectionClient extends BaseClient<RoomConnectionState, RoomCo
         if (state.connectionStatus !== previousState.connectionStatus) {
             this.connectionStatusSubscribers.forEach((cb) => cb(state.connectionStatus));
             this.emit(CONNECTION_STATUS_CHANGED, state.connectionStatus);
+        }
+
+        if (state.knockResponses !== previousState.knockResponses) {
+            this.knockResponsesSubscribers.forEach((cb) => cb(state.knockResponses));
         }
 
         if (state.connectionError !== previousState.connectionError) {
@@ -395,6 +401,11 @@ export class RoomConnectionClient extends BaseClient<RoomConnectionState, RoomCo
     public subscribeToConnectionStatus(callback: (status: ConnectionStatus) => void): () => void {
         this.connectionStatusSubscribers.add(callback);
         return () => this.connectionStatusSubscribers.delete(callback);
+    }
+
+    public subscribeToKnockResponses(callback: (knockResponses: KnockResponse[]) => void): () => void {
+        this.knockResponsesSubscribers.add(callback);
+        return () => this.knockResponsesSubscribers.delete(callback);
     }
 
     public subscribeToConnectionError(callback: (error: string | null) => void): () => void {
@@ -1183,6 +1194,7 @@ export class RoomConnectionClient extends BaseClient<RoomConnectionState, RoomCo
         this.remoteParticipantQualityReportSubscribers.clear();
         this.localParticipantQualityReportSubscribers.clear();
         this.connectionStatusSubscribers.clear();
+        this.knockResponsesSubscribers.clear();
         this.liveStreamSubscribers.clear();
         this.localParticipantSubscribers.clear();
         this.localScreenshareStatusSubscribers.clear();

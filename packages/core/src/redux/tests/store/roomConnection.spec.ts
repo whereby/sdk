@@ -1,5 +1,6 @@
 import { createStore, mockSignalEmit } from "../store.setup";
-import { doKnockRoom, doConnectRoom, roomRejoined } from "../../slices/roomConnection";
+import { KnockResponse } from "@whereby.com/media";
+import { doKnockRoom, doCancelKnock, doConnectRoom, roomRejoined, ConnectionStatus } from "../../slices/roomConnection";
 import { initialState as appInitialState } from "../../slices/app";
 import { localParticipantSliceInitialState } from "../../slices/localParticipant";
 import { signalEvents } from "../../slices/signalConnection/actions";
@@ -26,6 +27,7 @@ describe("actions", () => {
                         session: null,
                         error: null,
                         knockResponse: null,
+                        knockResponses: [],
                         isRejoining: false,
                     },
                 },
@@ -53,6 +55,7 @@ describe("actions", () => {
                         session: null,
                         error: null,
                         knockResponse: null,
+                        knockResponses: [],
                         isRejoining: false,
                     },
                 },
@@ -94,20 +97,27 @@ describe("actions", () => {
     describe("signalEvents.knockHandled", () => {
         const selfId = "self-client-id";
 
-        const createKnockingStore = () =>
+        const createKnockingStore = ({
+            status = "knocking",
+            knockResponses = [],
+        }: { status?: ConnectionStatus; knockResponses?: KnockResponse[] } = {}) =>
             createStore({
                 withSignalConnection: true,
                 initialState: {
                     localParticipant: { ...localParticipantSliceInitialState, id: selfId },
                     roomConnection: {
-                        status: "knocking",
+                        status,
                         session: null,
                         error: null,
-                        knockResponse: null,
+                        knockResponse: knockResponses[knockResponses.length - 1] ?? null,
+                        knockResponses,
                         isRejoining: false,
                     },
                 },
             });
+
+        const hold = (knockResponse?: KnockResponse) =>
+            signalEvents.knockHandled({ clientId: selfId, resolution: "on_hold", knockResponse });
 
         it("stores the message and moves to knock_on_hold when put on hold", () => {
             const store = createKnockingStore();
@@ -139,6 +149,99 @@ describe("actions", () => {
             const { status, knockResponse } = store.getState().roomConnection;
             expect(status).toEqual("knock_rejected");
             expect(knockResponse).toEqual({ message: "Not this time", sender: {} });
+        });
+
+        it("keeps every message the host sends while on hold, in order", () => {
+            const store = createKnockingStore();
+
+            store.dispatch(hold({ message: "Please wait", sender: { displayName: "Host" } }));
+            store.dispatch(hold({ message: "Almost ready", sender: { displayName: "Host" } }));
+            store.dispatch(hold({ message: "Almost ready", sender: { displayName: "Host" } }));
+
+            const { status, knockResponse, knockResponses } = store.getState().roomConnection;
+            expect(status).toEqual("knock_on_hold");
+            expect(knockResponse).toEqual({ message: "Almost ready", sender: { displayName: "Host" } });
+            expect(knockResponses).toEqual([
+                { message: "Please wait", sender: { displayName: "Host" } },
+                { message: "Almost ready", sender: { displayName: "Host" } },
+                { message: "Almost ready", sender: { displayName: "Host" } },
+            ]);
+        });
+
+        it("doesn't keep a hold without a message", () => {
+            const store = createKnockingStore({
+                status: "knock_on_hold",
+                knockResponses: [{ message: "Please wait" }],
+            });
+
+            store.dispatch(hold());
+            store.dispatch(hold({}));
+
+            expect(store.getState().roomConnection.knockResponses).toEqual([{ message: "Please wait" }]);
+        });
+
+        it("clears the messages when let in", () => {
+            const store = createKnockingStore({
+                status: "knock_on_hold",
+                knockResponses: [{ message: "Please wait" }],
+            });
+
+            store.dispatch(
+                signalEvents.knockHandled({
+                    clientId: selfId,
+                    resolution: "accepted",
+                    metadata: { roomKey: "room-key", roomName: "/room" },
+                }),
+            );
+
+            const { status, knockResponses } = store.getState().roomConnection;
+            expect(status).toEqual("connecting");
+            expect(knockResponses).toEqual([]);
+        });
+
+        it("clears the messages when turned away, and keeps the rejection message", () => {
+            const store = createKnockingStore({
+                status: "knock_on_hold",
+                knockResponses: [{ message: "Please wait" }],
+            });
+
+            store.dispatch(
+                signalEvents.knockHandled({
+                    clientId: selfId,
+                    resolution: "rejected",
+                    knockResponse: { message: "Not this time" },
+                }),
+            );
+
+            const { status, knockResponse, knockResponses } = store.getState().roomConnection;
+            expect(status).toEqual("knock_rejected");
+            expect(knockResponse).toEqual({ message: "Not this time" });
+            expect(knockResponses).toEqual([]);
+        });
+
+        it("cancels the knock while on hold and clears the messages", () => {
+            const store = createKnockingStore({
+                status: "knock_on_hold",
+                knockResponses: [{ message: "Please wait" }],
+            });
+
+            store.dispatch(doCancelKnock());
+
+            const { status, knockResponses } = store.getState().roomConnection;
+            expect(mockSignalEmit).toHaveBeenCalledWith("cancel_room_knock");
+            expect(status).toEqual("ready");
+            expect(knockResponses).toEqual([]);
+        });
+
+        it("clears the messages when the signal connection drops", () => {
+            const store = createKnockingStore({
+                status: "knock_on_hold",
+                knockResponses: [{ message: "Please wait" }],
+            });
+
+            store.dispatch(signalEvents.disconnect({ willReconnect: true }));
+
+            expect(store.getState().roomConnection.knockResponses).toEqual([]);
         });
 
         it("ignores events targeting another client", () => {
