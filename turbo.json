@@ -4,15 +4,44 @@
     "tasks": {
         "build": {
             "dependsOn": ["^build"],
+            "inputs": [
+                "$TURBO_DEFAULT$",
+                "!src/**/*.spec.ts",
+                "!src/**/*.spec.tsx",
+                "!src/**/*.unit.ts",
+                "!src/**/*.unit.tsx",
+                "!src/**/__tests__/**",
+                "!src/**/__mocks__/**",
+                "!src/**/tests/**",
+                "!src/**/test/**",
+                "!tests/**",
+                "!src/stories/**",
+                "!**/*.md"
+            ],
             "outputs": ["dist/**"]
         },
         "dev": {
             "cache": false,
-            "persistent": true
+            "persistent": true,
+            "env": ["STORYBOOK_ROOM", "STORYBOOK_ROOM_HOST_ROOMKEY"]
         },
         "test:lint": {},
         "test:attw": {
-            "dependsOn": ["build", "^build"]
+            "dependsOn": ["build", "^build"],
+            "inputs": [
+                "$TURBO_DEFAULT$",
+                "!src/**/*.spec.ts",
+                "!src/**/*.spec.tsx",
+                "!src/**/*.unit.ts",
+                "!src/**/*.unit.tsx",
+                "!src/**/__tests__/**",
+                "!src/**/__mocks__/**",
+                "!src/**/tests/**",
+                "!src/**/test/**",
+                "!tests/**",
+                "!src/stories/**",
+                "!**/*.md"
+            ]
         },
         "test": {
             "dependsOn": ["test:lint", "test:attw"]
@@ -20,7 +49,7 @@
         "test:e2e": {
             "dependsOn": ["^build"],
             "outputs": ["playwright-*"],
-            "env": ["WHEREBY_API_KEY", "ASSISTANT_KEY"]
+            "env": ["WHEREBY_API_KEY", "ASSISTANT_KEY", "DEBUG_MIXER_OUTPUT"]
         },
         "clean": {
             "dependsOn": ["^clean"],
@@ -28,18 +57,11 @@
         }
     },
     "globalEnv": [
-        "WHEREBY_API_KEY",
-        "ASSISTANT_KEY",
         "REACT_APP_IS_DEV",
         "REACT_APP_SIGNAL_BASE_URL",
         "REACT_APP_API_BASE_URL",
         "REACT_APP_SFU_BASE_URL",
         "NODE_ENV",
-        "RTCSTATS_URL",
-        "STORYBOOK_ROOM",
-        "STORYBOOK_ROOM_HOST_ROOMKEY",
-        "IS_LOCAL",
-        "BIND_INTERFACE",
-        "DEBUG_MIXER_OUTPUT"
+        "RTCSTATS_URL"
     ]
 }
