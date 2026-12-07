@@ -20,8 +20,8 @@ app, and for each package that has them runs ESLint (`test:lint`, needs nothing 
 (`test:typescript`) and Jest (`test:unit`), which both wait only for the package's dependencies to build, and
 are-the-types-wrong (`test:attw`), which waits for the package's own build. It doesn't run e2e.
 
-The Rollup builds don't type-check (`check: false` for rollup-plugin-typescript2), so a type error fails
-`test:typescript`, not `pnpm build`. Run `pnpm test`, not only `pnpm build`, before publishing.
+The Rollup builds transpile TypeScript with esbuild (`@whereby.com/rollup-config/esbuild`), which doesn't type-check, so
+a type error fails `test:typescript`, not `pnpm build`. Run `pnpm test`, not only `pnpm build`, before publishing.
 
 A new push to a PR cancels that PR's running Test and E2E runs. Test runs on `main` too, to save a turbo cache (`.turbo`):
 GitHub only shares caches across branches from `main`, so a new PR starts from it. Turbo's `build` inputs in `turbo.json`

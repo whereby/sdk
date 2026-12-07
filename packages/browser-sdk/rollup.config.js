@@ -5,7 +5,7 @@ const json = require("@rollup/plugin-json");
 const replace = require("@rollup/plugin-replace");
 const { terser } = require("rollup-plugin-terser");
 const pkg = require("./package.json");
-const typescript = require("rollup-plugin-typescript2");
+const esbuild = require("@whereby.com/rollup-config/esbuild");
 const { dts } = require("rollup-plugin-dts");
 const nodePolyfills = require("rollup-plugin-polyfill-node");
 const dotenv = require("dotenv");
@@ -39,13 +39,11 @@ function makeCdnFilename(package) {
 
 const tsOptions = {
     tsconfig: "tsconfig.build.json",
-    // The test:typescript task type-checks, so the build only transpiles.
-    check: false,
 };
 const dtsOptions = { ...tsOptions, compilerOptions: { removeComments: false } };
 const external = [/^@whereby\.com/, ...dependencies, ...peerDependencies];
 
-const plugins = [replace(replaceValues), typescript(tsOptions)];
+const plugins = [replace(replaceValues), esbuild(tsOptions)];
 
 module.exports = [
     // Esm build of lib, to be used with bundlers
@@ -107,7 +105,7 @@ module.exports = [
             json(),
             terser(),
             replace(replaceValues),
-            typescript(tsOptions),
+            esbuild(tsOptions),
         ],
     },
     {
@@ -129,7 +127,7 @@ module.exports = [
             json(),
             terser(),
             replace(replaceValues),
-            typescript(tsOptions),
+            esbuild(tsOptions),
         ],
     },
 

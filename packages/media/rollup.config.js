@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
-const typescript = require("rollup-plugin-typescript2");
+const esbuild = require("@whereby.com/rollup-config/esbuild");
 const commonjs = require("@rollup/plugin-commonjs");
 const replace = require("@rollup/plugin-replace");
 const pkg = require("./package.json");
@@ -15,8 +15,6 @@ const peerDependencies = [...Object.keys(pkg.peerDependencies || {})];
 
 const tsOptions = {
     tsconfig: "tsconfig.build.json",
-    // The test:typescript task type-checks, so the build only transpiles.
-    check: false,
 };
 
 const dtsOptions = { ...tsOptions, compilerOptions: { removeComments: false } };
@@ -32,7 +30,7 @@ const plugins = [
         values: { "global.navigator.mediaDevices": " navigator.mediaDevices.", ...replaceValues },
     }),
     commonjs(),
-    typescript(tsOptions),
+    esbuild(tsOptions),
 ];
 
 // force webrtcapihealthcheck to be imported, and first
@@ -74,21 +72,14 @@ module.exports = [
         plugins,
         external,
     },
+    // The .d.ts, .d.mts and .d.cts files are identical, so each entry is built once and written three times.
     {
         input: "src/index.ts",
-        output: [{ file: "dist/index.d.ts", format: "es" }],
-        external,
-        plugins: [dts(dtsOptions)],
-    },
-    {
-        input: "src/index.ts",
-        output: [{ file: "dist/index.d.cts", format: "cjs" }],
-        external,
-        plugins: [dts(dtsOptions)],
-    },
-    {
-        input: "src/index.ts",
-        output: [{ file: "dist/index.d.mts", format: "esm" }],
+        output: [
+            { file: "dist/index.d.ts", format: "es" },
+            { file: "dist/index.d.mts", format: "esm" },
+            { file: "dist/index.d.cts", format: "cjs" },
+        ],
         external,
         plugins: [dts(dtsOptions)],
     },
