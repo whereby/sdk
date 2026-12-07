@@ -1,7 +1,7 @@
 import { createSelector } from "@reduxjs/toolkit";
 import {
     selectLocalParticipantRaw,
-    selectChatMessages,
+    selectChatMessagesWithMentionState,
     selectFileUploads,
     selectCloudRecordingRaw,
     selectRemoteParticipants,
@@ -60,7 +60,7 @@ const EMPTY_REMOTE_PARTICIPANT_QUALITY_REPORT: RemoteParticipantQualityReport = 
 const EMPTY_LOCAL_PARTICIPANT_QUALITY_REPORT: LocalParticipantQualityReport = Object.freeze({});
 
 export const selectRoomConnectionState = createSelector(
-    selectChatMessages,
+    selectChatMessagesWithMentionState,
     selectFileUploads,
     selectCloudRecordingRaw,
     selectBreakoutCurrentGroup,

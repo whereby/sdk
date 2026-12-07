@@ -94,6 +94,11 @@ export interface ChatFileShare {
     id?: string;
 }
 
+export interface ChatMessageMention {
+    clientId: string;
+    displayName: string;
+}
+
 export interface ChatMessage {
     id: string;
     messageType: "text";
@@ -107,6 +112,7 @@ export interface ChatMessage {
     broadcast?: boolean;
     parentId?: string;
     file?: ChatFileShare;
+    mentions?: ChatMessageMention[];
 }
 
 export interface ChatMessageRemoved {

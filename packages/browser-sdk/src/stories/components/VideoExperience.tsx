@@ -906,7 +906,8 @@ export default function VideoExperience({
                             const parent = m.parentId ? chatMessages.find((cM) => cM.id === m.parentId) : undefined;
 
                             return (
-                                <div key={m.id}>
+                                <div key={m.id} className={m.mentionsLocalParticipant ? "chatMention" : undefined}>
+                                    {m.mentionsLocalParticipant && <b>(mentions you) </b>}
                                     {m.parentId && (
                                         <div style={{ fontSize: "12px", fontWeight: "bold", marginBottom: "4px" }}>
                                             Reply to <i>&quot;{describeChatMessage(parent)}&quot;</i>:{" "}
@@ -939,7 +940,10 @@ export default function VideoExperience({
                                 const parentId = chatMessageParent || undefined;
 
                                 if (chatMessage) {
-                                    sendChatMessage(chatMessage, parentId, chatBroadcast);
+                                    const mentions = remoteParticipants
+                                        .filter((p) => p.displayName && chatMessage.includes(`@${p.displayName}`))
+                                        .map((p) => ({ clientId: p.id, displayName: p.displayName }));
+                                    sendChatMessage(chatMessage, parentId, chatBroadcast, mentions);
                                 }
                                 if (showFileSharing && stagedFiles.length) {
                                     sendFiles(stagedFiles, { parentId, isBroadcast: chatBroadcast });
@@ -969,6 +973,26 @@ export default function VideoExperience({
                                 value={chatMessage}
                                 onChange={(e) => setChatMessage(e.target.value)}
                             />
+                            {remoteParticipants.length > 0 && (
+                                <select
+                                    value=""
+                                    onChange={(e) => {
+                                        const name = e.target.value;
+                                        setChatMessage(
+                                            (text) => `${text}${text && !text.endsWith(" ") ? " " : ""}@${name} `,
+                                        );
+                                    }}
+                                >
+                                    <option value="">@ Mention</option>
+                                    {remoteParticipants
+                                        .filter((p) => p.displayName)
+                                        .map((p) => (
+                                            <option key={`chat-mention-${p.id}`} value={p.displayName}>
+                                                {p.displayName}
+                                            </option>
+                                        ))}
+                                </select>
+                            )}
                             {showFileSharing && (
                                 <label>
                                     Attach files:{" "}

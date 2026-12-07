@@ -29,6 +29,21 @@ describe("RoomConnectionClient", () => {
     });
 
     describe("subscribeToChatMessages", () => {
+        it("flags messages that mention the local participant", () => {
+            const callback = jest.fn();
+            client.subscribeToChatMessages(callback);
+
+            const mentions = [{ clientId: "self", displayName: "Frank" }];
+            (mockStore.getState as jest.Mock).mockReturnValue({
+                ...initialState,
+                localParticipant: { ...initialState.localParticipant, id: "self" },
+                chat: { chatMessages: [{ text: "@Frank hi", mentions }] },
+            });
+            storeSubscriber();
+
+            expect(callback).toHaveBeenCalledWith([{ text: "@Frank hi", mentions, mentionsLocalParticipant: true }]);
+        });
+
         it("triggers the chat messages listener", () => {
             const callback = jest.fn();
             const unsubscribe = client.subscribeToChatMessages(callback);
@@ -40,7 +55,7 @@ describe("RoomConnectionClient", () => {
             let chatState = { chatMessages: [{ text: "Some message" }] };
             (mockStore.getState as jest.Mock).mockReturnValue({ ...initialState, chat: chatState });
             storeSubscriber();
-            expect(callback).toHaveBeenCalledWith(chatState.chatMessages);
+            expect(callback).toHaveBeenCalledWith([{ text: "Some message", mentionsLocalParticipant: false }]);
 
             unsubscribe();
 

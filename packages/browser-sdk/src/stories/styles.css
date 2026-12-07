@@ -204,6 +204,10 @@
     padding-left: 18px;
 }
 
+.chatMention {
+    background: #fff3c4;
+}
+
 .chatReplyTarget {
     display: flex;
     align-items: center;
