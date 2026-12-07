@@ -52,6 +52,7 @@ import { Credentials } from "../../../api";
 import { doAppStart, selectAppIsActive } from "../app";
 import { selectRoomConnectionError } from "../roomConnection/selectors";
 import { createSignalDisconnectEvent, signalEvents } from "./actions";
+import { sendSignalEventsToRtcStats } from "./rtcStatsEvents";
 export { signalEvents } from "./actions";
 
 function forwardSocketEvents(socket: ServerSocket, dispatch: ThunkDispatch<RootState, unknown, UnknownAction>) {
@@ -264,6 +265,7 @@ export const doSignalConnect = createAppThunk(() => {
 
         const socket = createSocket(services.signalBaseUrl);
 
+        sendSignalEventsToRtcStats(socket, getState);
         socket.on("connect", () => dispatch(socketConnected(socket)));
         socket.on("device_identified", () => dispatch(deviceIdentified()));
         socket.getManager().on("reconnect", () => dispatch(socketReconnecting()));
