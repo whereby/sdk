@@ -16,7 +16,12 @@ const POLICY_VIOLATION = 1008;
 // as they are delta compressed and we need the initial properties
 const GETSTATS_BUFFER_SIZE = 20;
 
-const clientInfo = {
+// how long an ended session's buffered leftover events keep trying to reach its room
+const DRAIN_GIVE_UP_MS = 60000;
+// how long one of those connection attempts may take to open
+const DRAIN_CONNECT_TIMEOUT_MS = 10000;
+
+let clientInfo = {
     id: uuidv4(), // shared id across rtcstats reconnects
     connectionNumber: 0,
 };
@@ -25,6 +30,39 @@ const noop = () => {};
 let resetDelta = noop;
 
 let roomUrl: string | null = null;
+
+// Sends an ended session's buffered leftover events to its room with its original rtcstats client id.
+// Retries with a growing delay, and drops the events after DRAIN_GIVE_UP_MS.
+function drainSession(
+    url: string,
+    info: typeof clientInfo,
+    lastValues: unknown[],
+    events: unknown[][],
+    startedAt = Date.now(),
+    attempt = 0,
+) {
+    const socket = new WebSocket(url, RTCSTATS_PROTOCOL_VERSION);
+    let opened = false;
+    const connectTimeout = setTimeout(() => socket.close(), DRAIN_CONNECT_TIMEOUT_MS);
+    socket.onopen = () => {
+        opened = true;
+        clearTimeout(connectTimeout);
+        const connectionNumber = info.connectionNumber + 1;
+        socket.send(JSON.stringify(["clientInfo", null, { ...info, connectionNumber }]));
+        socket.send(JSON.stringify(["webrtcapihealth", null, getWebRtcApiHealth()]));
+        if (connectionNumber > 1) lastValues.forEach((v) => socket.send(JSON.stringify(v)));
+        events.forEach((e) => socket.send(JSON.stringify(e)));
+        socket.close();
+    };
+    // refused, failed or timed out before opening
+    socket.onclose = () => {
+        clearTimeout(connectTimeout);
+        if (opened) return;
+        const delay = Math.min(1000 * 2 ** attempt, 8000);
+        if (Date.now() + delay - startedAt > DRAIN_GIVE_UP_MS) return;
+        setTimeout(() => drainSession(url, info, lastValues, events, startedAt, attempt + 1), delay);
+    };
+}
 
 function getConnectionPath() {
     return roomUrl ? "/" : window.location.pathname;
@@ -38,21 +76,21 @@ function getConnectionQuery() {
 function rtcStatsConnection(wsURL: string, logger: any = console) {
     const buffer: any = [];
     let ws: WebSocket;
-    let organizationId: number;
-    let clientId: string;
-    let displayName: string;
-    let userRole: string;
+    let organizationId: number | undefined;
+    let clientId: string | undefined;
+    let displayName: string | undefined;
+    let userRole: string | undefined;
     let roomSessionId: any;
     let connectionShouldBeOpen: any;
     let connectionAttempt = 0;
     let reconnectTimeout: ReturnType<typeof setTimeout> | undefined;
     let hasPassedOnRoomSessionId = false;
     let getStatsBufferUsed = 0;
-    let deviceId: string;
-    let roomProduct: string;
-    let roomMode: string;
-    let sfuServer: string;
-    let featureFlags: string;
+    let deviceId: string | undefined;
+    let roomProduct: string | undefined;
+    let roomMode: string | undefined;
+    let sfuServer: string | undefined;
+    let featureFlags: string | undefined;
     let audioEnabled: any;
     let videoEnabled: any;
 
@@ -133,6 +171,36 @@ function rtcStatsConnection(wsURL: string, logger: any = console) {
             clearTimeout(reconnectTimeout);
             reconnectTimeout = undefined;
             ws?.close();
+        },
+        // Ends the session: buffered leftover events go to its room with its original client id,
+        // and the next session gets a new client id.
+        endSession: () => {
+            const events = buffer.splice(0);
+            const url = wsURL + getConnectionPath() + getConnectionQuery();
+            const lastValues = [
+                organizationId,
+                clientId,
+                roomSessionId,
+                displayName,
+                userRole,
+                deviceId,
+                roomMode,
+                roomProduct,
+                sfuServer,
+                featureFlags,
+                audioEnabled,
+                videoEnabled,
+            ].filter(Boolean);
+            const info = clientInfo;
+            connection.close();
+            if (events.length) drainSession(url, info, lastValues, events);
+
+            clientInfo = { id: uuidv4(), connectionNumber: 0 };
+            organizationId = clientId = displayName = userRole = roomSessionId = undefined;
+            deviceId = roomProduct = roomMode = sfuServer = featureFlags = audioEnabled = videoEnabled = undefined;
+            hasPassedOnRoomSessionId = false;
+            getStatsBufferUsed = 0;
+            connectionAttempt = 0;
         },
         connect: () => {
             clearTimeout(reconnectTimeout);
@@ -225,6 +293,7 @@ const noopServer = {
     trace: noop,
     close: noop,
     connect: noop,
+    endSession: noop,
 };
 
 // rtcstats relies on browser globals which aren't relevant in a
@@ -249,6 +318,8 @@ const rtcStats = {
     },
     server,
     setRoomUrl: (url: string | null) => {
+        // moving to another room without ending the session (e.g. a retry after a failed join)
+        if (roomUrl && url && url !== roomUrl) server.endSession();
         roomUrl = url;
     },
 };
