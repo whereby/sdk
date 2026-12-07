@@ -2,8 +2,9 @@ const esbuild = require("rollup-plugin-esbuild").default;
 
 // Transpiles TypeScript without type-checking. Each package's test:typescript task type-checks.
 module.exports = function esbuildPlugin(options = {}) {
-    // es2015 matches the target in @whereby.com/tsconfig.
-    const plugin = esbuild({ target: "es2015", ...options });
+    // es2015 matches the target in @whereby.com/tsconfig. import.meta isn't ES2015, but TypeScript left it as it was and
+    // camera-effects and audio-denoiser use import.meta.url to find their assets. esbuild would replace it with {}.
+    const plugin = esbuild({ target: "es2015", supported: { "import-meta": true }, ...options });
     const resolveId = plugin.resolveId;
     return {
         ...plugin,

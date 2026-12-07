@@ -156,6 +156,12 @@ const externalizeAssets = () => ({
     },
 });
 
+// rollup-plugin-web-worker-loader shares state between the main build and the worker builds it starts. Processor.ts is
+// bundled both on the main thread and inside the ProcessorProxy worker, and if both load the nested timer worker at
+// once, one gets the plain module instead of the worker ("default" is not exported). Loading one module at a time
+// avoids that.
+const maxParallelFileOps = 1;
+
 const plugins = [
     ...(IS_DEV ? [handleUrlImports(), wasmPlugin, tflitePlugin, imageAssetPlugin] : [externalizeAssets()]),
     nodeResolve({
@@ -187,6 +193,7 @@ module.exports = [
         ],
         plugins,
         external,
+        maxParallelFileOps,
     },
 
     // Legacy ESM build
@@ -202,6 +209,7 @@ module.exports = [
         ],
         plugins,
         external,
+        maxParallelFileOps,
     },
 
     // CommonJS build
@@ -217,6 +225,7 @@ module.exports = [
         ],
         plugins,
         external,
+        maxParallelFileOps,
     },
 
     // CDN Assets - Copy assets to CDN
