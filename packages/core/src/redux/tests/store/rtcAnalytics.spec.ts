@@ -12,6 +12,7 @@ import { stopScreenshare } from "../../slices/localScreenshare";
 import { transcribingRequestStarted } from "../../slices/liveTranscription";
 import { recordingRequestStarted } from "../../slices/cloudRecording";
 import MockMediaStream from "../../../__mocks__/MediaStream";
+import { doSetDevice, initialLocalMediaState } from "../../slices/localMedia";
 
 describe("actions", () => {
     it("doRtcAnalyticsCustomEventsInitialize", async () => {
@@ -56,9 +57,23 @@ describe("actions", () => {
             expect.objectContaining({ displayName: "[[redacted]]" }),
         );
     });
-});
+    it("sends the local media's tracks", () => {
+        const stream = new MockMediaStream();
+        stream.addTrack({ id: "camera-track", kind: "video", label: "Camera" } as MediaStreamTrack);
+        const store = createStore({
+            withRtcManager: true,
+            initialState: {
+                localMedia: { ...initialLocalMediaState, stream },
+            },
+        });
 
-describe("userRole", () => {
+        store.dispatch(doRtcAnalyticsCustomEventsInitialize());
+
+        expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+            "localStream",
+            expect.objectContaining({ tracks: [{ id: "camera-track", kind: "video", label: "Camera" }] }),
+        );
+    });
     it("sends the role name as role", () => {
         const store = createStore({
             withRtcManager: true,
@@ -227,6 +242,36 @@ describe("middleware", () => {
             const sentEvents = mockRtcManager.sendStatsCustomEvent.mock.calls.map(([type]) => type);
             expect(sentEvents).toContain("insightsStats");
             expect(sentEvents).not.toContain("signalConnectionStatus");
+        });
+    });
+
+    describe("localStream", () => {
+        it("sends the new tracks when the device is switched", () => {
+            const cameraTrack = { id: "camera-track", kind: "video", label: "Camera" } as MediaStreamTrack;
+            const stream = new MockMediaStream();
+            stream.addTrack(cameraTrack);
+            const store = createStore({
+                withRtcManager: true,
+                initialState: { localMedia: { ...initialLocalMediaState, stream } },
+            });
+            store.dispatch(doRtcAnalyticsCustomEventsInitialize());
+            mockRtcManager.sendStatsCustomEvent.mockClear();
+
+            stream.removeTrack(cameraTrack);
+            stream.addTrack({ id: "other-camera-track", kind: "video", label: "Other camera" } as MediaStreamTrack);
+            store.dispatch(
+                doSetDevice.fulfilled({ replacedTracks: [], changedTracks: [] }, "request-id", {
+                    audio: false,
+                    video: true,
+                }),
+            );
+
+            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+                "localStream",
+                expect.objectContaining({
+                    tracks: [{ id: "other-camera-track", kind: "video", label: "Other camera" }],
+                }),
+            );
         });
     });
 

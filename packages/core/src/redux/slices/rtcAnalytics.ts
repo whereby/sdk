@@ -68,7 +68,7 @@ export const rtcAnalyticsCustomEvents: { [key: string]: RtcAnalyticsCustomEvent 
             selectLocalMediaStream(state)
                 ?.getTracks()
                 .map((track) => ({ id: track.id, kind: track.kind, label: track.label })),
-        getOutput: (value) => ({ stream: value }),
+        getOutput: (value) => ({ tracks: value }),
     }),
     localScreenshareStream: createRtcAnalyticsCustomEvent({
         actions: [doStartScreenshare.fulfilled],
