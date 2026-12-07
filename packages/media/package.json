@@ -16,9 +16,9 @@
         "clean": "rimraf dist node_modules .turbo",
         "build": "rimraf dist && rollup -c rollup.config.js",
         "watch": "rimraf dist && rollup -w -c rollup.config.js",
-        "test": "npm run test:lint && npm run test:unit",
         "test:unit": "jest",
         "test:lint": "eslint src tests",
+        "test:typescript": "tsc --noEmit",
         "test:unit:coverage": "jest --collectCoverage",
         "test:attw": "attw --pack . -f table"
     },

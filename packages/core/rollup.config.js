@@ -20,6 +20,8 @@ const external = [...dependencies, ...peerDependencies];
 
 const tsOptions = {
     tsconfig: "tsconfig.build.json",
+    // The test:typescript task type-checks, so the build only transpiles.
+    check: false,
 };
 
 const dtsOptions = { ...tsOptions, compilerOptions: { removeComments: false } };

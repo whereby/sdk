@@ -36,9 +36,8 @@
         "!**/.*"
     ],
     "scripts": {
-        "test": "pnpm test:typescript && pnpm test:lint && pnpm test:unit",
-        "test:typescript": "tsc",
         "test:lint": "eslint src/",
+        "test:typescript": "tsc --noEmit",
         "test:unit": "jest --passWithNoTests",
         "test:unit:watch": "jest --watch",
         "test:attw": "attw --pack . -f table --ignore-rules false-esm unexpected-module-syntax",

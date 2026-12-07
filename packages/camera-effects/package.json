@@ -34,8 +34,8 @@
         "clean": "rimraf dist",
         "lint": "eslint src",
         "lint:fix": "eslint --fix src",
-        "test": "pnpm test:lint",
-        "test:lint": "eslint src"
+        "test:lint": "eslint src",
+        "test:typescript": "tsc --noEmit"
     },
     "devDependencies": {
         "@rollup/plugin-wasm": "^6.2.2",
@@ -46,7 +46,8 @@
         "@whereby.com/tsconfig": "workspace:*",
         "rimraf": "^5.0.5",
         "rollup": "^4.22.4",
-        "rollup-plugin-web-worker-loader": "^1.7.0"
+        "rollup-plugin-web-worker-loader": "^1.7.0",
+        "typescript": "catalog:"
     },
     "dependencies": {
         "events": "^3.3.0",

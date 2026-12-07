@@ -690,6 +690,9 @@ importers:
       rollup:
         specifier: ^4.22.4
         version: 4.68.2
+      typescript:
+        specifier: 'catalog:'
+        version: 5.8.3
 
   packages/browser-sdk:
     dependencies:
@@ -845,6 +848,9 @@ importers:
       rollup-plugin-web-worker-loader:
         specifier: ^1.7.0
         version: 1.7.0(rollup@4.68.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.8.3
 
   packages/core:
     dependencies:

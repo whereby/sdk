@@ -91,6 +91,8 @@ const copyAssetsToCdn = () => ({
 
 const tsOptions = {
     tsconfig: "tsconfig.build.json",
+    // The test:typescript task type-checks, so the build only transpiles.
+    check: false,
     filter: (id) => !id.includes("rollup-plugin-worker-loader"),
 };
 
