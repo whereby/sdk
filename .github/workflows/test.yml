@@ -4,10 +4,19 @@ on:
     pull_request:
         branches:
             - main
+    # GitHub only shares caches across branches from the default branch, so main saves a turbo cache that new PRs
+    # start from.
+    push:
+        branches:
+            - main
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+    cancel-in-progress: true
+
 jobs:
     test:
         name: Test
-        concurrency: test_${{ github.head_ref }}
         runs-on: ubuntu-latest
 
         steps:
@@ -18,7 +27,7 @@ jobs:
               uses: pnpm/action-setup@v6
 
             - name: Cache turbo test setup
-              uses: actions/cache@v3
+              uses: actions/cache@v4
               with:
                   path: .turbo
                   key: ${{ runner.os }}-turbo-${{ github.sha }}

@@ -10,13 +10,20 @@ Branch protection on `main` requires PRs to be up to date with `main`. No status
 
 | Workflow | Trigger | Runs | Locally |
 | --- | --- | --- | --- |
-| `test.yml` (Test) | PRs to `main` | `pnpm test` | `pnpm test` |
-| `e2e.yml` (End-to-end Tests) | PRs to `main`, daily at 12:00 UTC | `pnpm test:e2e` on macOS with Playwright and FFmpeg, report uploaded as `playwright-report` | `pnpm test:e2e` (needs `.env`, see [testing.md](testing.md)) |
+| `test.yml` (Test) | PRs to `main`, push to `main` | `pnpm test` | `pnpm test` |
+| `e2e.yml` (End-to-end Tests) | PRs to `main` (not docs, changesets or unit-test-only changes), daily at 12:00 UTC | Playwright on macOS in 3 shards, report merged and uploaded as `playwright-report` | `pnpm test:e2e` (needs `.env`, see [testing.md](testing.md)) |
 | `build-test-release.yml` | push to `main` | the Version Packages PR, or build, test and publish (below) | none |
 | `canary-release.yml` | manual (`workflow_dispatch`) with a PR number | snapshot release with tag `canary` | none |
 
 `pnpm test` is `turbo test`. For each package that has them it runs `test:lint`, `test:attw` (which builds the package
 and its dependencies first) and `test` (lint again plus unit tests). It doesn't run e2e.
+
+A new push to a PR cancels that PR's running Test and E2E runs. Test runs on `main` too, to save a turbo cache (`.turbo`):
+GitHub only shares caches across branches from `main`, so a new PR starts from it. Turbo's `build` inputs in `turbo.json`
+leave out tests, stories and Markdown, so changing only those doesn't rebuild the package or its dependents.
+
+E2E builds the packages once on Ubuntu, then the macOS shards download their `dist/` and run Playwright directly, not
+through turbo.
 
 Dependabot opens weekly npm update PRs (`.github/dependabot.yml`).
 
