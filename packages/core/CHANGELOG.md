@@ -1,5 +1,11 @@
 # @whereby.com/core
 
+## 1.34.1
+
+### Patch Changes
+
+- 0b023d1: Stop sending an all-zero insightsStats sample to rtcstats when the RtcManager is initialized
+
 ## 1.34.0
 
 ### Minor Changes
