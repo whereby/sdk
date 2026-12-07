@@ -1,5 +1,21 @@
 # @whereby.com/core
 
+## 1.34.0
+
+### Minor Changes
+
+- 697c1e0: Mention participants in chat: `sendChatMessage` takes an optional list of mentions (`{ clientId, displayName }`), chat messages keep the `mentions` they arrive with, and `mentionsLocalParticipant` says whether a message mentions you. Mentions work both ways with Whereby's own room app.
+- 473335b: Keep every message the host sends while you knock. The new `knockResponses` field on the room connection state
+  lists them oldest first, and two identical messages show up as two. `subscribeToKnockResponses` is called when it
+  changes. The list clears when the knock ends: let in, turned away or cancelled. `cancelKnock()` now also works while
+  you're on hold.
+
+### Patch Changes
+
+- Updated dependencies [62df102]
+  - @whereby.com/media@11.8.0
+  - @whereby.com/audio-denoiser@1.0.51
+
 ## 1.33.23
 
 ### Patch Changes

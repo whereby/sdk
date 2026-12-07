@@ -1,5 +1,21 @@
 # @whereby.com/browser-sdk
 
+## 3.43.0
+
+### Minor Changes
+
+- 87d19f4: `useRoomConnection` state has `knockResponses`: every message the host sent while you knock, oldest first. It clears
+  when the knock ends.
+- 04a4e3d: `sendChatMessage` from `useRoomConnection` takes an optional list of mentions, and chat messages have `mentions` and `mentionsLocalParticipant`. Exports the `ChatMessageMention` type.
+
+### Patch Changes
+
+- Updated dependencies [697c1e0]
+- Updated dependencies [62df102]
+- Updated dependencies [473335b]
+  - @whereby.com/core@1.34.0
+  - @whereby.com/media@11.8.0
+
 ## 3.42.23
 
 ### Patch Changes

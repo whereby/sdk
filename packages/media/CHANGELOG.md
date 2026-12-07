@@ -1,5 +1,11 @@
 # @whereby.com/media
 
+## 11.8.0
+
+### Minor Changes
+
+- 62df102: Add `mentions` to the `ChatMessage` signal type, a list of mentioned participants (`ChatMessageMention`, with `clientId` and `displayName`)
+
 ## 11.7.0
 
 ### Minor Changes
