@@ -843,6 +843,7 @@ describe("actions", () => {
                         status: "reconnecting",
                         error: null,
                         knockResponse: null,
+                        knockResponses: [],
                         isRejoining: true,
                     },
                 },

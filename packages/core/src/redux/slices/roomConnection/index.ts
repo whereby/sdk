@@ -61,6 +61,7 @@ export interface RoomConnectionState {
     status: ConnectionStatus;
     error: string | null;
     knockResponse: KnockResponse | null;
+    knockResponses: KnockResponse[];
     isRejoining: boolean;
 }
 
@@ -69,8 +70,11 @@ export const roomConnectionSliceInitialState: RoomConnectionState = {
     status: "ready",
     error: null,
     knockResponse: null,
+    knockResponses: [],
     isRejoining: false,
 };
+
+const isKnockInProgress = (status: ConnectionStatus) => status === "knocking" || status === "knock_on_hold";
 
 export interface RoomRejoinedPayload {
     selfId: string;
@@ -82,15 +86,25 @@ export const roomConnectionSlice = createSlice({
     initialState: roomConnectionSliceInitialState,
     reducers: {
         connectionStatusChanged: (state, action: PayloadAction<ConnectionStatus>) => {
+            const status = action.payload;
+            // The host's messages belong to one knock: a new knock starts with none, and they go when it ends.
+            const startsOrEndsKnock = status === "knocking" || !isKnockInProgress(status);
+
             return {
                 ...state,
-                status: action.payload,
+                status,
+                knockResponses: startsOrEndsKnock && state.knockResponses.length ? [] : state.knockResponses,
             };
         },
         knockResponseReceived: (state, action: PayloadAction<KnockResponse | null>) => {
+            const knockResponse = action.payload;
+
             return {
                 ...state,
-                knockResponse: action.payload,
+                knockResponse,
+                knockResponses: knockResponse?.message
+                    ? [...state.knockResponses, knockResponse]
+                    : state.knockResponses,
             };
         },
         // Dispatched when the room has been joined again after the signal connection dropped. signalEvents.roomJoined
@@ -137,6 +151,7 @@ export const roomConnectionSlice = createSlice({
             return {
                 ...state,
                 status: willReconnect ? "reconnecting" : "disconnected",
+                knockResponses: state.knockResponses.length ? [] : state.knockResponses,
                 // Only a dropped connection that will reconnect rejoins the room.
                 isRejoining: willReconnect && (state.isRejoining || state.status === "connected"),
             };
@@ -242,7 +257,7 @@ export const doCancelKnock = createAppThunk(() => (dispatch, getState) => {
     const socket = selectSignalConnectionRaw(state).socket;
     const connectionStatus = selectRoomConnectionStatus(state);
 
-    if (connectionStatus !== "knocking") {
+    if (!isKnockInProgress(connectionStatus)) {
         console.warn("Not knocking, cancel knock aborted");
         return;
     }

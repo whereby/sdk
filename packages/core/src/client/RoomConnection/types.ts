@@ -163,6 +163,11 @@ export interface RoomConnectionState {
     connectionError: string | null;
     joinStage: JoinRoomStage | null;
     knockResponse: KnockResponse | null;
+    /**
+     * Every message the host has sent while you knock, oldest first. Cleared when the knock ends: let in, turned away
+     * or cancelled.
+     */
+    knockResponses: KnockResponse[];
     chatMessages: ChatMessage[];
     fileUploads: FileUpload[];
     cloudRecording?: CloudRecordingState;

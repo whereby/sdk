@@ -47,6 +47,7 @@ export const initialState: RoomConnectionState = {
     connectionError: null,
     joinStage: null,
     knockResponse: null,
+    knockResponses: [],
     waitingParticipants: [],
     spotlightedParticipants: [],
 };
