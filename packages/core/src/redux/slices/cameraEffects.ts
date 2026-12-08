@@ -5,11 +5,9 @@ import { startAppListening } from "../listenerMiddleware";
 import { doAppStop } from "./app";
 import {
     doLocalStreamEffect,
-    doSetDevice,
     doSwitchLocalStream,
     doToggleCamera,
     selectIsCameraEnabled,
-    selectIsSettingCameraDevice,
     selectLocalMediaIsSwitchingStream,
     selectLocalMediaStream,
 } from "./localMedia";
@@ -278,12 +276,7 @@ startAppListening({
 });
 
 startAppListening({
-    matcher: isAnyOf(
-        doSwitchLocalStream.fulfilled,
-        doSwitchLocalStream.rejected,
-        doSetDevice.fulfilled,
-        doSetDevice.rejected,
-    ),
+    matcher: isAnyOf(doSwitchLocalStream.fulfilled, doSwitchLocalStream.rejected),
     effect: (_, { dispatch, getState }) => {
         const state = getState();
 
@@ -291,7 +284,6 @@ startAppListening({
             selectCameraEffectId(state) &&
             selectIsCameraEffectPaused(state) &&
             selectIsCameraEnabled(state) &&
-            !selectIsSettingCameraDevice(state) &&
             selectLocalMediaStream(state)?.getVideoTracks()[0]?.readyState === "live"
         ) {
             dispatch(doCameraEffectsResume());
