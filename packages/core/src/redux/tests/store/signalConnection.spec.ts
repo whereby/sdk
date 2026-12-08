@@ -44,6 +44,7 @@ describe("signalConnectionSlice", () => {
                         status: "connected",
                         // eslint-disable-next-line @typescript-eslint/no-explicit-any
                         socket: mockServerSocket as any,
+                        lastDisconnectReason: "",
                     },
                 },
             });

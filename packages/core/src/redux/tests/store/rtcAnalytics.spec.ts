@@ -5,7 +5,8 @@ import { diff } from "deep-object-diff";
 import { randomOrganization, randomSignalClient } from "../../../__mocks__/appMocks";
 import { setDisplayName } from "../../slices/localParticipant";
 import { signalEvents } from "../../slices/signalConnection/actions";
-import { socketDisconnected, socketReconnecting } from "../../slices/signalConnection";
+import { socketConnected, socketDisconnected, socketReconnecting } from "../../slices/signalConnection";
+import { ServerSocket } from "@whereby.com/media";
 import { rtcManagerInitialized } from "../../slices/rtcConnection";
 import { RootState } from "../../store";
 import { stopScreenshare } from "../../slices/localScreenshare";
@@ -206,6 +207,34 @@ describe("middleware", () => {
                 "signalConnectionStatus",
                 expect.objectContaining({ status: "disconnected" }),
             );
+        });
+
+        it("sends the last disconnect reason with signalConnectionStatus, except when connected", () => {
+            const store = createStore({ withRtcManager: true, withSignalConnection: true });
+            store.dispatch(doRtcAnalyticsCustomEventsInitialize());
+            mockRtcManager.sendStatsCustomEvent.mockClear();
+
+            store.dispatch(signalEvents.disconnect({ willReconnect: true, reason: "ping timeout" }));
+            store.dispatch(socketReconnecting());
+
+            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith("signalConnectionStatus", {
+                status: "disconnected",
+                lastDisconnectReason: "ping timeout",
+                _time: expect.any(Number),
+            });
+            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith("signalConnectionStatus", {
+                status: "reconnecting",
+                lastDisconnectReason: "ping timeout",
+                _time: expect.any(Number),
+            });
+            mockRtcManager.sendStatsCustomEvent.mockClear();
+
+            store.dispatch(socketConnected({} as ServerSocket));
+
+            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith("signalConnectionStatus", {
+                status: "connected",
+                _time: expect.any(Number),
+            });
         });
 
         it("sends rtcConnectionStatus when it changes", () => {

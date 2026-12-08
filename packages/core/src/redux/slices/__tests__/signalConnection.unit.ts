@@ -6,12 +6,12 @@ describe("createSignalDisconnectEvent", () => {
     it.each(["ping timeout", "transport close", "transport error", "parse error"])(
         "will reconnect after %s",
         (reason) => {
-            expect(createSignalDisconnectEvent(reason)).toEqual({ willReconnect: true });
+            expect(createSignalDisconnectEvent(reason)).toEqual({ willReconnect: true, reason });
         },
     );
 
     it.each(["io server disconnect", "io client disconnect"])("won't reconnect after %s", (reason) => {
-        expect(createSignalDisconnectEvent(reason)).toEqual({ willReconnect: false });
+        expect(createSignalDisconnectEvent(reason)).toEqual({ willReconnect: false, reason });
     });
 
     it("won't reconnect without a reason", () => {
@@ -22,10 +22,10 @@ describe("createSignalDisconnectEvent", () => {
 describe("signalConnectionSlice", () => {
     describe("reducers", () => {
         describe("signalEvents.disconnect", () => {
-            it("should set status to disconnected", () => {
+            it("should set status to disconnected, and keep the reason", () => {
                 const result = signalConnectionSlice.reducer(
                     undefined,
-                    signalEvents.disconnect({ willReconnect: true }),
+                    signalEvents.disconnect({ willReconnect: true, reason: "ping timeout" }),
                 );
 
                 expect(result).toEqual({
@@ -33,6 +33,7 @@ describe("signalConnectionSlice", () => {
                     isIdentifyingDevice: false,
                     socket: null,
                     status: "disconnected",
+                    lastDisconnectReason: "ping timeout",
                 });
             });
         });
