@@ -1,5 +1,13 @@
 # @whereby.com/core
 
+## 1.34.2
+
+### Patch Changes
+
+- 6813d42: Stop the camera when it's turned off while it's being turned on
+- 6813d42: Update the device list after the first camera or microphone permission
+- c3a1371: Retry the camera and microphone separately when starting local media fails
+
 ## 1.34.1
 
 ### Patch Changes
