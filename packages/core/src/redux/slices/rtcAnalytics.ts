@@ -30,6 +30,13 @@ import { signalEvents } from "./signalConnection/actions";
 import { selectCloudRecordingIsInitiator, selectIsCloudRecording } from "./cloudRecording";
 import { selectLiveTranscriptionIsInitiator, selectIsLiveTranscription } from "./liveTranscription";
 import { audioDenoiserApplied, audioDenoiserCleared, selectAudioDenoiserEnabled } from "./audioDenoiser";
+import {
+    cameraEffectsCleared,
+    cameraEffectsPaused,
+    cameraEffectsUpdated,
+    selectCameraEffectId,
+    selectCameraEffectsRaw,
+} from "./cameraEffects";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type RtcAnalyticsCustomEvent<T = any> = {
@@ -67,6 +74,15 @@ export const rtcAnalyticsCustomEvents: { [key: string]: RtcAnalyticsCustomEvent 
         rtcEventName: "audioDenoiser",
         getValue: (state: RootState) => selectAudioDenoiserEnabled(state),
         getOutput: (value) => ({ enabled: value }),
+    }),
+    cameraEffects: createRtcAnalyticsCustomEvent({
+        actions: [cameraEffectsUpdated, cameraEffectsPaused, cameraEffectsCleared],
+        rtcEventName: "cameraEffects",
+        getValue: (state: RootState) => ({
+            enabled: !!selectCameraEffectsRaw(state).stop,
+            selectedCameraEffectId: selectCameraEffectId(state) ?? null,
+        }),
+        getOutput: (value) => value,
     }),
     localStream: createRtcAnalyticsCustomEvent({
         actions: [doSetDevice.fulfilled],
