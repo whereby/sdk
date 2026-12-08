@@ -12,6 +12,7 @@ import {
 } from "./authorization";
 import { selectSignalConnectionRaw } from "./signalConnection";
 import { selectRemoteClients, selectRemoteParticipants } from "./remoteParticipants";
+import { selectWaitingParticipants } from "./waitingParticipants";
 import { selectLocalScreenshareStream } from "./localScreenshare";
 import { Screenshare, RemoteParticipant } from "../../RoomParticipant";
 import { selectLocalParticipantView, selectLocalParticipantRaw } from "./localParticipant/selectors";
@@ -205,18 +206,29 @@ export const doKickParticipant = createAppAuthorizedThunk(
     },
 );
 
+const END_MEETING_KNOCK_RESPONSE_MESSAGE = "The session has ended";
+
 export const doEndMeeting = createAppAuthorizedThunk(
     (state) => selectIsAuthorizedToEndMeeting(state),
     (payload: { stayBehind?: boolean }) => (dispatch, getState) => {
         const state = getState();
 
+        const { socket } = selectSignalConnectionRaw(state);
         const clientsToKick = selectRemoteClients(state).map((c) => c.id);
 
         if (clientsToKick.length) {
-            const { socket } = selectSignalConnectionRaw(state);
-
             socket?.emit("kick_client", { clientIds: clientsToKick, reasonId: "end-meeting" });
         }
+
+        // kick_client only reaches clients in the room, not knockers. The rejection can't carry a reason (the
+        // signal server forwards only message and sender), so the message is how the knocker learns why.
+        selectWaitingParticipants(state).forEach(({ id }) => {
+            socket?.emit("handle_knock", {
+                action: "reject",
+                clientId: id,
+                knockResponse: { message: END_MEETING_KNOCK_RESPONSE_MESSAGE, sender: {} },
+            });
+        });
 
         if (!payload.stayBehind) {
             dispatch(doAppStop());

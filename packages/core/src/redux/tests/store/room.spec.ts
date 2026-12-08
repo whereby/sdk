@@ -412,6 +412,51 @@ describe("actions", () => {
             });
         });
 
+        describe("with participants waiting to be let in", () => {
+            const waitingParticipants = [
+                { id: "knocker-1", displayName: "Knocker 1" },
+                { id: "knocker-2", displayName: "Knocker 2" },
+            ];
+
+            it("should reject everyone waiting, saying the session has ended", () => {
+                const store = createStore({
+                    initialState: {
+                        authorization: { roomKey: null, roleName: "host" },
+                        remoteParticipants: { remoteParticipants },
+                        waitingParticipants: { waitingParticipants },
+                    },
+                    withSignalConnection: true,
+                });
+
+                store.dispatch(doEndMeeting({ stayBehind: true }));
+
+                expect(mockSignalEmit).toHaveBeenCalledTimes(3);
+                waitingParticipants.forEach(({ id }) => {
+                    expect(mockSignalEmit).toHaveBeenCalledWith("handle_knock", {
+                        action: "reject",
+                        clientId: id,
+                        knockResponse: { message: "The session has ended", sender: {} },
+                    });
+                });
+            });
+
+            it("should reject everyone waiting when nobody else is in the room", () => {
+                const store = createStore({
+                    initialState: {
+                        authorization: { roomKey: null, roleName: "host" },
+                        waitingParticipants: { waitingParticipants },
+                    },
+                    withSignalConnection: true,
+                });
+
+                store.dispatch(doEndMeeting({ stayBehind: false }));
+
+                expect(mockSignalEmit).not.toHaveBeenCalledWith("kick_client", expect.anything());
+                expect(mockSignalEmit).toHaveBeenCalledTimes(2);
+                expect(doAppStop).toHaveBeenCalled();
+            });
+        });
+
         describe("when not authorized", () => {
             it("should not end the meeting for any participants", () => {
                 const store = createStore({
