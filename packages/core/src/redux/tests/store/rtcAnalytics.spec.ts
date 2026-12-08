@@ -12,6 +12,9 @@ import { stopScreenshare } from "../../slices/localScreenshare";
 import { transcribingRequestStarted } from "../../slices/liveTranscription";
 import { recordingRequestStarted } from "../../slices/cloudRecording";
 import MockMediaStream from "../../../__mocks__/MediaStream";
+import { initialState as appInitialState } from "../../slices/app";
+import { PAGE_LOAD_ID, StoredRoomSession } from "../../../utils/roomSessionStorage";
+import { RoomJoinedSuccess, SignalClient } from "@whereby.com/media";
 
 describe("actions", () => {
     it("doRtcAnalyticsCustomEventsInitialize", async () => {
@@ -341,6 +344,190 @@ describe("middleware", () => {
                 "recording",
                 expect.objectContaining({ local: false, cloud: false }),
             );
+        });
+    });
+
+    describe("reload", () => {
+        const ROOM_NAME = "/room";
+        const STORAGE_KEY = "whereby-sdk-room-sessions";
+        const DEVICE_ID = "device-id";
+
+        const storeRoomSession = (roomSession: StoredRoomSession) =>
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ [ROOM_NAME]: roomSession }));
+        const storedRoomSession = (): StoredRoomSession => JSON.parse(sessionStorage.getItem(STORAGE_KEY)!)[ROOM_NAME];
+        // an earlier page load, in the room 10 s ago
+        const storeEarlierPageLoad = (changes: Partial<StoredRoomSession> = {}) =>
+            storeRoomSession({
+                pageLoadId: PAGE_LOAD_ID - 1,
+                lastSeen: Date.now() - 10000,
+                roomSessionId: "session-id",
+                ...changes,
+            });
+
+        const roomJoinedPayload = (clients: SignalClient[] = []): RoomJoinedSuccess => ({
+            selfId: "selfId",
+            clientClaim: "client-claim",
+            eventClaim: "",
+            room: {
+                mode: "group",
+                clients: [randomSignalClient({ id: "selfId", deviceId: DEVICE_ID }), ...clients],
+                knockers: [],
+                spotlights: [],
+                session: { id: "session-id", createdAt: "2026-12-08T00:00:00Z" },
+                isClaimed: true,
+                isLocked: false,
+                iceServers: { iceServers: [] },
+                mediaserverConfigTtlSeconds: 0,
+                name: "",
+                organizationId: "",
+                turnServers: [],
+            },
+        });
+
+        const createJoinedStore = (clients: SignalClient[] = []) => {
+            const store = createStore({
+                initialState: {
+                    app: { ...appInitialState, roomName: ROOM_NAME },
+                    deviceCredentials: {
+                        isFetching: false,
+                        data: { credentials: { uuid: DEVICE_ID } } as RootState["deviceCredentials"]["data"],
+                    },
+                },
+            });
+            store.dispatch(signalEvents.roomJoined(roomJoinedPayload(clients)));
+            return store;
+        };
+
+        const mockNavigation = (entries: Pick<PerformanceNavigationTiming, "type">[]) =>
+            Object.defineProperty(performance, "getEntriesByType", { configurable: true, value: () => entries });
+
+        let sendEvent: jest.SpyInstance;
+        beforeEach(() => {
+            sessionStorage.clear();
+            sendEvent = jest.spyOn(rtcStats, "sendEvent").mockImplementation(() => undefined);
+        });
+        // jsdom has no getEntriesByType
+        afterEach(() => Reflect.deleteProperty(performance, "getEntriesByType"));
+
+        it.each([
+            ["the browser reloaded the page", [{ type: "reload" as const }], true],
+            [
+                "the page was opened another way, like a tab opened with window.open",
+                [{ type: "navigate" as const }],
+                false,
+            ],
+        ])("sends pageReloaded when %s", (_, entries, pageReloaded) => {
+            mockNavigation(entries);
+            storeEarlierPageLoad();
+
+            createJoinedStore();
+
+            expect(sendEvent).toHaveBeenCalledWith("reload", expect.objectContaining({ pageReloaded }));
+        });
+
+        it("sends reload when an earlier page load was in the room recently", () => {
+            storeEarlierPageLoad();
+
+            createJoinedStore([randomSignalClient({ deviceId: DEVICE_ID })]);
+
+            expect(sendEvent).toHaveBeenCalledWith(
+                "reload",
+                expect.objectContaining({ inMeeting: true, duplicateDeviceId: true }),
+            );
+        });
+
+        it("sends reload as not in the meeting when the session changed", () => {
+            storeEarlierPageLoad({ roomSessionId: "old-id" });
+
+            createJoinedStore([randomSignalClient()]);
+
+            expect(sendEvent).toHaveBeenCalledWith(
+                "reload",
+                expect.objectContaining({ inMeeting: false, duplicateDeviceId: false }),
+            );
+        });
+
+        it("doesn't send reload when the earlier page load left long ago", () => {
+            storeEarlierPageLoad({ lastSeen: Date.now() - 61000 });
+
+            createJoinedStore();
+
+            expect(sendEvent).not.toHaveBeenCalledWith("reload", expect.anything());
+        });
+
+        it("doesn't send reload when rejoining from the same page load", () => {
+            storeEarlierPageLoad({ pageLoadId: PAGE_LOAD_ID });
+
+            createJoinedStore();
+
+            expect(sendEvent).not.toHaveBeenCalledWith("reload", expect.anything());
+        });
+
+        it("keeps the stored room session up to date while in the room", async () => {
+            createJoinedStore();
+            const joinedAt = storedRoomSession().lastSeen;
+
+            expect(storedRoomSession()).toEqual({
+                pageLoadId: PAGE_LOAD_ID,
+                lastSeen: joinedAt,
+                roomSessionId: "session-id",
+            });
+
+            await jest.advanceTimersByTimeAsync(30000);
+
+            expect(storedRoomSession().lastSeen).toBe(joinedAt + 30000);
+        });
+
+        it("keeps one update loop when room_joined comes again", async () => {
+            const store = createJoinedStore();
+            store.dispatch(signalEvents.roomJoined(roomJoinedPayload()));
+            await jest.advanceTimersByTimeAsync(0);
+            const setItem = jest.spyOn(Storage.prototype, "setItem");
+
+            await jest.advanceTimersByTimeAsync(30000);
+
+            expect(setItem).toHaveBeenCalledTimes(1);
+        });
+
+        const reloadStorageEvents = () =>
+            sendEvent.mock.calls.filter(([name]) => name === "reloadStorageUnavailable").map(([, value]) => value);
+
+        it("sends reloadStorageUnavailable when sessionStorage is blocked", () => {
+            jest.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+                throw new DOMException("denied", "SecurityError");
+            });
+
+            createJoinedStore();
+
+            expect(reloadStorageEvents()).toEqual([{ reason: "blocked", _time: expect.any(Number) }]);
+        });
+
+        it("sends reloadStorageUnavailable once when sessionStorage is full", async () => {
+            jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+                throw new DOMException("full", "QuotaExceededError");
+            });
+
+            createJoinedStore();
+            await jest.advanceTimersByTimeAsync(30000);
+
+            expect(reloadStorageEvents()).toEqual([{ reason: "full", _time: expect.any(Number) }]);
+        });
+
+        it("doesn't send reloadStorageUnavailable without sessionStorage", () => {
+            jest.spyOn(window, "sessionStorage", "get").mockReturnValue(undefined as unknown as Storage);
+
+            createJoinedStore();
+
+            expect(reloadStorageEvents()).toEqual([]);
+        });
+
+        it("stores the room session when it changes", async () => {
+            const store = createJoinedStore();
+
+            store.dispatch(signalEvents.roomSessionEnded({ roomSessionId: "session-id" }));
+            await jest.advanceTimersByTimeAsync(0);
+
+            expect(storedRoomSession().roomSessionId).toBeNull();
         });
     });
 });

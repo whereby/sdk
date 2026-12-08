@@ -9,7 +9,8 @@ import {
     selectRtcManagerInitialized,
     selectRtcStatus,
 } from "./rtcConnection";
-import { selectAppExternalId } from "./app";
+import { selectAppExternalId, selectAppRoomName } from "./app";
+import { isPageReload, PAGE_LOAD_ID, readRoomSession, writeRoomSession } from "../../utils/roomSessionStorage";
 import { selectOrganizationId, selectOrganizationPreferences } from "./organization";
 import { doEnableAudio, doEnableVideo, setDisplayName } from "./localParticipant";
 import { selectLocalParticipantDisplayName, selectSelfId } from "./localParticipant/selectors";
@@ -24,7 +25,7 @@ import {
 import { selectDeviceId } from "./deviceCredentials";
 import { doSetDevice, selectIsCameraEnabled, selectIsMicrophoneEnabled, selectLocalMediaStream } from "./localMedia";
 import { doStartScreenshare, selectLocalScreenshareStream, stopScreenshare } from "./localScreenshare";
-import { selectRoomConnectionSessionId } from "./roomConnection/selectors";
+import { selectRoomConnectionSessionId, selectRoomConnectionStatus } from "./roomConnection/selectors";
 import { selectRoomMode } from "./room";
 import { signalEvents } from "./signalConnection/actions";
 import { selectCloudRecordingIsInitiator, selectIsCloudRecording } from "./cloudRecording";
@@ -276,6 +277,57 @@ startAppListening({
 
         rtcStats.sendEvent("sfuServer", { sfuServer, _time: Date.now() });
         dispatch(updateReportedValues({ rtcEventName: "sfuServer", value: comparableValue }));
+    },
+});
+
+const ROOM_SESSION_UPDATE_INTERVAL_MS = 30 * 1000;
+// joining sooner after the last update is a reload
+const RELOAD_THRESHOLD_MS = ROOM_SESSION_UPDATE_INTERVAL_MS * 2;
+
+startAppListening({
+    actionCreator: signalEvents.roomJoined,
+    effect: async ({ payload }, { getState, dispatch, condition, cancelActiveListeners }) => {
+        if ("error" in payload) return;
+        const roomName = selectAppRoomName(getState());
+        if (!roomName) return;
+        cancelActiveListeners();
+
+        const stored = readRoomSession(roomName);
+        const now = Date.now();
+        // a duplicated tab copies it, so counts too
+        if (stored && stored.pageLoadId !== PAGE_LOAD_ID && stored.lastSeen > now - RELOAD_THRESHOLD_MS) {
+            const roomSessionId = selectRoomConnectionSessionId(getState());
+            const deviceId = selectDeviceId(getState());
+            rtcStats.sendEvent("reload", {
+                inMeeting: !!roomSessionId && roomSessionId === stored.roomSessionId,
+                duplicateDeviceId: payload.room.clients.some(
+                    (client) => client.id !== payload.selfId && client.deviceId === deviceId,
+                ),
+                pageReloaded: isPageReload(),
+                _time: now,
+            });
+        }
+
+        // kept up to date while in the room, and when the session starts or ends
+        while (selectRoomConnectionStatus(getState()) === "connected") {
+            const roomSessionId = selectRoomConnectionSessionId(getState()) ?? null;
+            const storageError = writeRoomSession(roomName, {
+                pageLoadId: PAGE_LOAD_ID,
+                lastSeen: Date.now(),
+                roomSessionId,
+            });
+            // reload can't be told without it
+            if (storageError && getState().rtcAnalytics.reportedValues?.reloadStorageUnavailable !== storageError) {
+                rtcStats.sendEvent("reloadStorageUnavailable", { reason: storageError, _time: Date.now() });
+                dispatch(updateReportedValues({ rtcEventName: "reloadStorageUnavailable", value: storageError }));
+            }
+            await condition(
+                (_, state) =>
+                    selectRoomConnectionStatus(state) !== "connected" ||
+                    (selectRoomConnectionSessionId(state) ?? null) !== roomSessionId,
+                ROOM_SESSION_UPDATE_INTERVAL_MS,
+            );
+        }
     },
 });
 
