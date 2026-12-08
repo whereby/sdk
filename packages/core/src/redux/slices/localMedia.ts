@@ -1,5 +1,11 @@
 import { createSelector, createSlice, isAnyOf, PayloadAction } from "@reduxjs/toolkit";
-import { getStream, getUpdatedDevices, getTrackDeviceIds, replaceTracksInStream } from "@whereby.com/media";
+import {
+    getInitialStream,
+    getStream,
+    getUpdatedDevices,
+    getTrackDeviceIds,
+    replaceTracksInStream,
+} from "@whereby.com/media";
 import { createAppAsyncThunk, createAppThunk } from "../thunk";
 import { RootState } from "../store";
 import { createReactor, startAppListening } from "../listenerMiddleware";
@@ -635,10 +641,10 @@ export const doStartLocalMedia = createAppAsyncThunk(
 
             const constraintsOptions = selectLocalMediaConstraintsOptions(state);
 
-            const { stream } = await getStream({
-                ...constraintsOptions,
-                audioId: payload.audio,
-                videoId: payload.video,
+            const { stream } = await getInitialStream({
+                options: constraintsOptions.options,
+                audioId: payload.audio ? null : false,
+                videoId: payload.video ? null : false,
             });
 
             // Before permission the device list has no ids or labels
