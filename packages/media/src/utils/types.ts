@@ -29,6 +29,8 @@ export interface SocketManager {
 
 export type RoleName =
     | "none"
+    | "owner"
+    | "member"
     | "visitor"
     | "granted_visitor"
     | "viewer"
