@@ -29,6 +29,7 @@ import { selectRoomMode } from "./room";
 import { signalEvents } from "./signalConnection/actions";
 import { selectCloudRecordingIsInitiator, selectIsCloudRecording } from "./cloudRecording";
 import { selectLiveTranscriptionIsInitiator, selectIsLiveTranscription } from "./liveTranscription";
+import { audioDenoiserApplied, audioDenoiserCleared, selectAudioDenoiserEnabled } from "./audioDenoiser";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type RtcAnalyticsCustomEvent<T = any> = {
@@ -59,6 +60,12 @@ export const rtcAnalyticsCustomEvents: { [key: string]: RtcAnalyticsCustomEvent 
         actions: [doEnableVideo.fulfilled],
         rtcEventName: "videoEnabled",
         getValue: (state: RootState) => selectIsCameraEnabled(state),
+        getOutput: (value) => ({ enabled: value }),
+    }),
+    audioDenoiser: createRtcAnalyticsCustomEvent({
+        actions: [audioDenoiserApplied, audioDenoiserCleared],
+        rtcEventName: "audioDenoiser",
+        getValue: (state: RootState) => selectAudioDenoiserEnabled(state),
         getOutput: (value) => ({ enabled: value }),
     }),
     localStream: createRtcAnalyticsCustomEvent({
