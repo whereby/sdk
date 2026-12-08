@@ -367,6 +367,7 @@ describe("actions", () => {
                 it("should end the meeting for all remote participants and local participant should also leave room", () => {
                     const store = createStore({
                         initialState: {
+                            app: { ...appSlice.getInitialState(), isActive: true },
                             authorization: { roomKey: null, roleName: "host" },
                             remoteParticipants: {
                                 remoteParticipants,
