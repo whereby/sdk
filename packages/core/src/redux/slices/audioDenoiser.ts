@@ -172,12 +172,12 @@ export const doAudioDenoiserDisable = createAppAsyncThunk<void, { keepWanted?: b
     },
 );
 
-// Pause the denoiser while the local stream is switching (mic/cam device
-// change). Keep `wanted` so we reapply once the switch completes.
+// Pause the denoiser while the microphone is switching. Keep `wanted` so we
+// reapply once the switch completes.
 startAppListening({
     actionCreator: doSwitchLocalStream.pending,
-    effect: async (_, { getState, dispatch }) => {
-        if (selectAudioDenoiserEnabled(getState())) {
+    effect: async (action, { getState, dispatch }) => {
+        if (action.meta.arg.audioId !== undefined && selectAudioDenoiserEnabled(getState())) {
             await dispatch(doAudioDenoiserDisable({ keepWanted: true }));
         }
     },
