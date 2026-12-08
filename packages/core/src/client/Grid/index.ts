@@ -83,7 +83,7 @@ export class GridClient extends BaseClient<GridState, GridEvents> {
     }
 
     /**
-     * Remove the spotlight from a client view.
+     * Remove the spotlight from a client view. Needs `canSpotlight`, except for this participant's own client views.
      * @param id - The client view id, as for `spotlightParticipant`.
      */
     public removeSpotlight(id: string) {

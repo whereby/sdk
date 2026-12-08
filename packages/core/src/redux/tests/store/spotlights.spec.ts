@@ -1,6 +1,11 @@
 import { createStore, mockSignalEmit } from "../store.setup";
 import { doRemoveSpotlight, doSpotlightParticipant, doSwapSpotlightOrder } from "../../slices/spotlights";
-import { randomMediaStream, randomRemoteParticipant, randomString } from "../../../__mocks__/appMocks";
+import {
+    randomLocalParticipant,
+    randomMediaStream,
+    randomRemoteParticipant,
+    randomString,
+} from "../../../__mocks__/appMocks";
 import { CAMERA_STREAM_ID, type RoleName } from "@whereby.com/media";
 
 describe("actions", () => {
@@ -168,6 +173,63 @@ describe("actions", () => {
                 );
 
                 expect(mockSignalEmit).not.toHaveBeenCalled();
+            });
+
+            it("should not remove another participant's spotlight", () => {
+                const participant = randomRemoteParticipant({ id: "b" });
+                const store = createStore({
+                    initialState: {
+                        authorization: { roomKey: null, roleName: "visitor" },
+                        localParticipant: randomLocalParticipant({ id: "a" }),
+                        remoteParticipants: { remoteParticipants: [participant] },
+                        spotlights: { sorted: [{ clientId: "b", streamId: CAMERA_STREAM_ID }] },
+                    },
+                    withSignalConnection: true,
+                });
+
+                expect(() => store.dispatch(doRemoveSpotlight({ id: "b" }))).toThrow(
+                    `Not authorized to perform this action`,
+                );
+
+                expect(mockSignalEmit).not.toHaveBeenCalled();
+            });
+
+            it("should remove the local participant's own camera spotlight", () => {
+                const store = createStore({
+                    initialState: {
+                        authorization: { roomKey: null, roleName: "visitor" },
+                        localParticipant: randomLocalParticipant({ id: "a" }),
+                        spotlights: { sorted: [{ clientId: "a", streamId: CAMERA_STREAM_ID }] },
+                    },
+                    withSignalConnection: true,
+                });
+
+                store.dispatch(doRemoveSpotlight({ id: "a" }));
+
+                expect(mockSignalEmit).toHaveBeenCalledWith("remove_spotlight", {
+                    clientId: "a",
+                    streamId: CAMERA_STREAM_ID,
+                });
+            });
+
+            it("should remove the local participant's own screenshare spotlight", () => {
+                const stream = Object.assign(randomMediaStream(), { id: "local-pres-stream" });
+                const store = createStore({
+                    initialState: {
+                        authorization: { roomKey: null, roleName: "visitor" },
+                        localParticipant: randomLocalParticipant({ id: "a" }),
+                        localScreenshare: { status: "active", stream },
+                        spotlights: { sorted: [{ clientId: "a", streamId: "local-pres-stream" }] },
+                    },
+                    withSignalConnection: true,
+                });
+
+                store.dispatch(doRemoveSpotlight({ id: "local-screenshare" }));
+
+                expect(mockSignalEmit).toHaveBeenCalledWith("remove_spotlight", {
+                    clientId: "a",
+                    streamId: "local-pres-stream",
+                });
             });
         });
     });

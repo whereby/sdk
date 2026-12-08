@@ -10,7 +10,7 @@ import {
 } from "@whereby.com/media";
 import { selectSignalConnectionRaw, signalEvents } from "./signalConnection";
 import { selectLocalParticipantRaw } from "./localParticipant/selectors";
-import { createAppAuthorizedThunk } from "../thunk";
+import { createAppAuthorizedThunk, createAppThunk } from "../thunk";
 import { selectIsAuthorizedToSpotlight } from "./authorization";
 import { selectAllClientViews } from "./room";
 import { doStartScreenshare, stopScreenshare } from "./localScreenshare";
@@ -188,21 +188,26 @@ export const doSpotlightParticipant = createAppAuthorizedThunk(
         },
 );
 
-export const doRemoveSpotlight = createAppAuthorizedThunk(
-    (state) => selectIsAuthorizedToSpotlight(state),
-    ({ id }: { id: string }) =>
-        (_, getState) => {
-            const state = getState();
-            const spotlight = spotlightForClientView(selectAllClientViews(state), id);
+// Anyone can take their own client views off the stage, as in the Whereby app; others' need canSpotlight.
+export const doRemoveSpotlight = createAppThunk(({ id }: { id: string }) => (_, getState) => {
+    const state = getState();
+    const clientViews = selectAllClientViews(state);
+    const isOwnClientView = !!clientViews.find((c) => c.id === id)?.isLocalClient;
 
-            if (!spotlight) {
-                return;
-            }
-            const { socket } = selectSignalConnectionRaw(state);
-            const payload: RemoveSpotlightRequest = spotlight;
-            socket?.emit("remove_spotlight", payload);
-        },
-);
+    if (!isOwnClientView && !selectIsAuthorizedToSpotlight(state)) {
+        console.warn("Not authorized to perform this action");
+        return;
+    }
+
+    const spotlight = spotlightForClientView(clientViews, id);
+
+    if (!spotlight) {
+        return;
+    }
+    const { socket } = selectSignalConnectionRaw(state);
+    const payload: RemoveSpotlightRequest = spotlight;
+    socket?.emit("remove_spotlight", payload);
+});
 
 // The order changes when the server broadcasts spotlight_order_swapped
 export const doSwapSpotlightOrder = createAppAuthorizedThunk(

@@ -913,7 +913,8 @@ export class RoomConnectionClient extends BaseClient<RoomConnectionState, RoomCo
     }
 
     /**
-     * Remove the spotlight from a participant's camera or screenshare.
+     * Remove the spotlight from a participant's camera or screenshare. Requires host privileges, except for the
+     * local participant's own camera and screenshare.
      * @param participantId - The client view id, as for `spotlightParticipant`.
      */
     public removeSpotlight(participantId: string) {
