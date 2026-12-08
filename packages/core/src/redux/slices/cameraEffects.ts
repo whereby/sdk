@@ -269,13 +269,9 @@ startAppListening({
 
 // Keep the effect out of camera switches: pause it before, apply it again on the track the switch ends with.
 startAppListening({
-    matcher: isAnyOf(doSwitchLocalStream.pending, doSetDevice.pending),
+    actionCreator: doSwitchLocalStream.pending,
     effect: (action, { dispatch, getState }) => {
-        const switchesCamera =
-            (doSetDevice.pending.match(action) && action.meta.arg.video) ||
-            (doSwitchLocalStream.pending.match(action) && action.meta.arg.videoId !== undefined);
-
-        if (switchesCamera && selectCameraEffectsRaw(getState()).stop) {
+        if (action.meta.arg.videoId !== undefined && selectCameraEffectsRaw(getState()).stop) {
             dispatch(doCameraEffectsPauseForSwitch());
         }
     },
@@ -315,11 +311,6 @@ startAppListening({
             const raw = selectCameraEffectsRaw(state);
             if (effectId && raw.stop && !isPaused) {
                 dispatch(doCameraEffectsPause());
-            }
-        } else if (effectId && isPaused) {
-            const stream = selectLocalMediaStream(state);
-            if (stream?.getVideoTracks()?.[0]) {
-                dispatch(doCameraEffectsResume());
             }
         }
     },

@@ -359,7 +359,7 @@ export const {
 
 export const doToggleCamera = createAppAsyncThunk(
     "localMedia/doToggleCamera",
-    async (_, { getState, rejectWithValue }) => {
+    async (_, { getState, dispatch, rejectWithValue }) => {
         const state = getState();
         const stream = selectLocalMediaStream(state);
         if (!stream) {
@@ -376,17 +376,9 @@ export const doToggleCamera = createAppAsyncThunk(
                     track.enabled = true;
                 } else {
                     // We dont have video track, get new one
-                    const constraintsOptions = selectLocalMediaConstraintsOptions(state);
-                    const cameraDeviceId = selectCurrentCameraDeviceId(state);
-                    await getStream(
-                        {
-                            ...constraintsOptions,
-                            audioId: false,
-                            videoId: cameraDeviceId,
-                            type: "exact",
-                        },
-                        { replaceStream: stream },
-                    );
+                    await dispatch(
+                        doSwitchLocalStream({ videoId: selectCurrentCameraDeviceId(state) ?? null }),
+                    ).unwrap();
                 }
             } else {
                 if (!track) {
@@ -447,41 +439,25 @@ export const doTriggerLocalStreamRefresh = createAppThunk(() => (dispatch, getSt
 
 export const doSetDevice = createAppAsyncThunk(
     "localMedia/reactSetDevice",
-    async ({ audio, video }: { audio: boolean; video: boolean }, { getState, rejectWithValue }) => {
+    async ({ audio, video }: { audio: boolean; video: boolean }, { getState, dispatch, rejectWithValue }) => {
         try {
             const state = getState();
             const stream = selectLocalMediaStream(state);
             if (!stream) {
                 throw new Error("No stream");
             }
-            const audioId = audio ? selectCurrentMicrophoneDeviceId(state) : false;
-            const videoId = video ? selectCurrentCameraDeviceId(state) : false;
-            const constraintsOptions = selectLocalMediaConstraintsOptions(state);
             const before = snapshotTracks(stream);
 
-            const { replacedTracks } = await getStream(
-                {
-                    ...constraintsOptions,
-                    audioId,
-                    videoId,
-                    type: "exact",
-                },
-                { replaceStream: stream },
-            );
-
-            const isAudioEnabled = selectIsMicrophoneEnabled(getState());
-            stream.getAudioTracks().forEach((track) => (track.enabled = isAudioEnabled));
-
-            if (!selectIsCameraEnabled(getState())) {
-                stream.getVideoTracks().forEach((track) => {
-                    track.stop();
-                    stream.removeTrack(track);
-                });
-            }
+            const switched = await dispatch(
+                doSwitchLocalStream({
+                    audioId: audio ? (selectCurrentMicrophoneDeviceId(state) ?? null) : undefined,
+                    videoId: video ? (selectCurrentCameraDeviceId(state) ?? null) : undefined,
+                }),
+            ).unwrap();
 
             return {
                 /** @deprecated Use changedTracks */
-                replacedTracks,
+                replacedTracks: switched?.replacedTracks,
                 changedTracks: findChangedTracks(stream, before),
             };
         } catch (error) {
@@ -561,7 +537,7 @@ export const doSwitchLocalStream = createAppAsyncThunk(
     "localMedia/doSwitchLocalStream",
     async (
         { audioId, videoId }: { audioId?: string | null; videoId?: string | null },
-        { getState, rejectWithValue },
+        { getState, dispatch, rejectWithValue },
     ) => {
         const state = getState();
         const replaceStream = selectLocalMediaStream(state);
@@ -595,6 +571,12 @@ export const doSwitchLocalStream = createAppAsyncThunk(
                     replaceStream.removeTrack(track);
                 });
             }
+
+            // Before the first permission the device list has no ids or labels
+            if (selectLocalMediaDevices(getState()).some((device) => !device.label)) {
+                await dispatch(doUpdateDeviceList());
+            }
+
             return {
                 /** @deprecated Use changedTracks */
                 replacedTracks,
