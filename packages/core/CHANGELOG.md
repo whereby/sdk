@@ -1,5 +1,14 @@
 # @whereby.com/core
 
+## 1.34.5
+
+### Patch Changes
+
+- 11a8d5e: Stop the camera and microphone from a start that is still running when local media is stopped
+- e2e490a: Get a camera or microphone when turned on after starting local media without any
+- 82c61c7: Send whether the audio denoiser is on to rtcstats as `audioDenoiser`
+- 22950fd: Send the camera effect state to rtcstats as `cameraEffects`
+
 ## 1.34.4
 
 ### Patch Changes
