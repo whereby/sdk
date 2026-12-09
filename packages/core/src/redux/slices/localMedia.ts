@@ -610,7 +610,9 @@ export const doStartLocalMedia = createAppAsyncThunk(
         }
 
         if (!(payload.audio || payload.video)) {
-            return { stream: undefined, onDeviceChange };
+            // An empty stream lets a camera or microphone turned on later be added to it
+            const stream = typeof MediaStream === "undefined" ? undefined : new MediaStream();
+            return { stream, onDeviceChange };
         } else {
             dispatch(setLocalMediaOptions({ options: payload }));
         }
