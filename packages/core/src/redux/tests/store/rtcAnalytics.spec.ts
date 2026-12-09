@@ -12,7 +12,7 @@ import { stopScreenshare } from "../../slices/localScreenshare";
 import { transcribingRequestStarted } from "../../slices/liveTranscription";
 import { recordingRequestStarted } from "../../slices/cloudRecording";
 import MockMediaStream from "../../../__mocks__/MediaStream";
-import { doSetDevice, initialLocalMediaState } from "../../slices/localMedia";
+import { doSetDevice, doSwitchLocalStream, initialLocalMediaState } from "../../slices/localMedia";
 import { audioDenoiserApplied, audioDenoiserCleared } from "../../slices/audioDenoiser";
 import { cameraEffectsCleared, cameraEffectsPaused, cameraEffectsUpdated } from "../../slices/cameraEffects";
 
@@ -274,6 +274,30 @@ describe("middleware", () => {
                 expect.objectContaining({
                     tracks: [{ id: "other-camera-track", kind: "video", label: "Other camera" }],
                 }),
+            );
+        });
+
+        it("sends the new tracks when the camera is turned back on", () => {
+            const stream = new MockMediaStream();
+            const store = createStore({
+                withRtcManager: true,
+                initialState: { localMedia: { ...initialLocalMediaState, stream } },
+            });
+            store.dispatch(doRtcAnalyticsCustomEventsInitialize());
+            mockRtcManager.sendStatsCustomEvent.mockClear();
+
+            stream.addTrack({ id: "new-camera-track", kind: "video", label: "Camera" } as MediaStreamTrack);
+            store.dispatch(
+                doSwitchLocalStream.fulfilled(
+                    { replacedTracks: [], beforeEffectTracks: undefined, changedTracks: [] },
+                    "request-id",
+                    { videoId: "camera-id" },
+                ),
+            );
+
+            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+                "localStream",
+                expect.objectContaining({ tracks: [{ id: "new-camera-track", kind: "video", label: "Camera" }] }),
             );
         });
     });

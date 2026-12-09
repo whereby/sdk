@@ -22,7 +22,13 @@ import {
     socketReconnecting,
 } from "./signalConnection";
 import { selectDeviceId } from "./deviceCredentials";
-import { doSetDevice, selectIsCameraEnabled, selectIsMicrophoneEnabled, selectLocalMediaStream } from "./localMedia";
+import {
+    doSetDevice,
+    doSwitchLocalStream,
+    selectIsCameraEnabled,
+    selectIsMicrophoneEnabled,
+    selectLocalMediaStream,
+} from "./localMedia";
 import { doStartScreenshare, selectLocalScreenshareStream, stopScreenshare } from "./localScreenshare";
 import { selectRoomConnectionSessionId } from "./roomConnection/selectors";
 import { selectRoomMode } from "./room";
@@ -85,7 +91,7 @@ export const rtcAnalyticsCustomEvents: { [key: string]: RtcAnalyticsCustomEvent 
         getOutput: (value) => value,
     }),
     localStream: createRtcAnalyticsCustomEvent({
-        actions: [doSetDevice.fulfilled],
+        actions: [doSetDevice.fulfilled, doSwitchLocalStream.fulfilled],
         rtcEventName: "localStream",
         getValue: (state: RootState) =>
             selectLocalMediaStream(state)
