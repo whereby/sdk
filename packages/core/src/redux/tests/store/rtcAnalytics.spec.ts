@@ -13,6 +13,7 @@ import { transcribingRequestStarted } from "../../slices/liveTranscription";
 import { recordingRequestStarted } from "../../slices/cloudRecording";
 import MockMediaStream from "../../../__mocks__/MediaStream";
 import { doSetDevice, initialLocalMediaState } from "../../slices/localMedia";
+import { audioDenoiserApplied, audioDenoiserCleared } from "../../slices/audioDenoiser";
 
 describe("actions", () => {
     it("doRtcAnalyticsCustomEventsInitialize", async () => {
@@ -30,6 +31,7 @@ describe("actions", () => {
             expect.arrayContaining([
                 "audioEnabled",
                 "videoEnabled",
+                "audioDenoiser",
                 "displayName",
                 "clientId",
                 "externalId",
@@ -385,6 +387,34 @@ describe("middleware", () => {
             expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
                 "recording",
                 expect.objectContaining({ local: false, cloud: false }),
+            );
+        });
+
+        it("sends audioDenoiser when the denoiser is applied and cleared", () => {
+            const store = createStore({ withRtcManager: true });
+            store.dispatch(doRtcAnalyticsCustomEventsInitialize());
+            mockRtcManager.sendStatsCustomEvent.mockClear();
+
+            store.dispatch(
+                audioDenoiserApplied({
+                    stop: jest.fn(),
+                    outputStream: new MockMediaStream(),
+                    audioContext: {} as AudioContext,
+                    denoiserNode: {} as AudioWorkletNode,
+                }),
+            );
+
+            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+                "audioDenoiser",
+                expect.objectContaining({ enabled: true }),
+            );
+            mockRtcManager.sendStatsCustomEvent.mockClear();
+
+            store.dispatch(audioDenoiserCleared());
+
+            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+                "audioDenoiser",
+                expect.objectContaining({ enabled: false }),
             );
         });
     });
