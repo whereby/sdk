@@ -1,5 +1,12 @@
 # @whereby.com/core
 
+## 1.34.3
+
+### Patch Changes
+
+- 85e3cbd: Apply the camera effect again when the camera switch ends, not after the device is set
+- 7c9fc9d: Keep the audio denoiser on during camera switches
+
 ## 1.34.2
 
 ### Patch Changes
