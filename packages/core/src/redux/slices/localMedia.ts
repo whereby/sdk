@@ -55,6 +55,8 @@ export interface LocalMediaState {
     onDeviceChange?: () => void;
     options?: LocalMediaOptions;
     speakerDeviceError?: unknown;
+    /** requestId of the doStartLocalMedia still running. A stop or a newer start replaces it. */
+    startRequestId?: string;
     status: "inactive" | "stopped" | "starting" | "started" | "error";
     startError?: unknown;
     stream?: MediaStream;
@@ -162,8 +164,16 @@ export const localMediaSlice = createSlice({
         localMediaStopped(state) {
             return {
                 ...state,
+                onDeviceChange: undefined,
                 status: "stopped",
                 stream: undefined,
+                startRequestId: undefined,
+            };
+        },
+        deviceChangeListenerAdded(state, action: PayloadAction<{ onDeviceChange: () => void }>) {
+            return {
+                ...state,
+                onDeviceChange: action.payload.onDeviceChange,
             };
         },
         localStreamMetadataUpdated(state, action: PayloadAction<ReturnType<typeof getTrackDeviceIds>>) {
@@ -239,10 +249,11 @@ export const localMediaSlice = createSlice({
                 devices: action.payload.devices,
             };
         });
-        builder.addCase(doStartLocalMedia.pending, (state) => {
+        builder.addCase(doStartLocalMedia.pending, (state, action) => {
             return {
                 ...state,
                 status: "starting",
+                startRequestId: action.meta.requestId,
             };
         });
         builder.addCase(doStartLocalMedia.fulfilled, (state, { payload: { stream, onDeviceChange } }) => {
@@ -274,13 +285,18 @@ export const localMediaSlice = createSlice({
                 microphoneEnabled,
                 onDeviceChange,
                 startError: undefined,
+                startRequestId: undefined,
             };
         });
         builder.addCase(doStartLocalMedia.rejected, (state, action) => {
+            if (action.meta.requestId !== state.startRequestId) {
+                return state;
+            }
             return {
                 ...state,
                 status: "error",
                 startError: action.payload,
+                startRequestId: undefined,
             };
         });
         builder.addCase(doSwitchLocalStream.pending, (state) => {
@@ -592,17 +608,23 @@ export const doSwitchLocalStream = createAppAsyncThunk(
 
 export const doStartLocalMedia = createAppAsyncThunk(
     "localMedia/doStartLocalMedia",
-    async (payload: LocalMediaOptions | MediaStream, { getState, dispatch, rejectWithValue }) => {
-        const onDeviceChange = debounce(
-            () => {
-                dispatch(doUpdateDeviceList());
-            },
-            { delay: 500 },
-        );
+    async (payload: LocalMediaOptions | MediaStream, { getState, dispatch, rejectWithValue, requestId }) => {
+        let onDeviceChange = selectLocalMediaRaw(getState()).onDeviceChange;
+        if (!onDeviceChange) {
+            onDeviceChange = debounce(
+                () => {
+                    dispatch(doUpdateDeviceList());
+                },
+                { delay: 500 },
+            );
 
-        if (navigator.mediaDevices) {
-            navigator.mediaDevices.addEventListener("devicechange", onDeviceChange);
+            if (navigator.mediaDevices) {
+                navigator.mediaDevices.addEventListener("devicechange", onDeviceChange);
+            }
+            dispatch(localMediaSlice.actions.deviceChangeListenerAdded({ onDeviceChange }));
         }
+
+        const isCancelled = () => selectLocalMediaRaw(getState()).startRequestId !== requestId;
 
         // Resolve if existing stream is passed
         if ("getTracks" in payload) {
@@ -618,6 +640,9 @@ export const doStartLocalMedia = createAppAsyncThunk(
         try {
             // Only has ids and labels if the site is already allowed camera or mic
             await dispatch(doUpdateDeviceList());
+            if (isCancelled()) {
+                return rejectWithValue(new Error("Local media start was cancelled"));
+            }
             // then get new state
             const state = getState();
 
@@ -631,6 +656,11 @@ export const doStartLocalMedia = createAppAsyncThunk(
 
             // Before permission the device list has no ids or labels
             await dispatch(doUpdateDeviceList());
+
+            if (isCancelled()) {
+                stream.getTracks().forEach((track) => track.stop());
+                return rejectWithValue(new Error("Local media start was cancelled"));
+            }
 
             return { stream, onDeviceChange };
         } catch (error) {
