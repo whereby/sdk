@@ -5,8 +5,16 @@ import {
     selectIsAuthorizedToKickClient,
     selectIsAuthorizedToEndMeeting,
     selectIsAuthorizedToRequestAudioEnable,
+    selectIsAuthorizedToRequestVideoEnable,
     selectIsAuthorizedToRequestScreenshareEnable,
+    selectIsAuthorizedToAskToSpeak,
+    selectIsAuthorizedToSpotlight,
+    selectIsAuthorizedToManageBreakout,
+    selectIsAuthorizedToManageRoomIntegration,
 } from "../authorization";
+import { roomSliceInitialState } from "../room";
+import { RoleName } from "@whereby.com/media";
+import { RootState } from "../../store";
 import { signalEvents } from "../signalConnection/actions";
 import { doAppStart } from "../app";
 
@@ -96,88 +104,67 @@ describe("authorizationSlice", () => {
     });
 
     describe("selectors", () => {
-        describe("selectIsAuthorizedToLockRoom", () => {
-            it.each`
-                localParticipantRole | expectedResult
-                ${"visitor"}         | ${false}
-                ${"host"}            | ${true}
-            `(
-                "should return $expectedResult when localParticipantRole=$localParticipantRole",
-                ({ localParticipantRole, expectedResult }) => {
-                    expect(selectIsAuthorizedToLockRoom.resultFunc(localParticipantRole)).toEqual(expectedResult);
-                },
-            );
-        });
+        const selectors = {
+            selectIsAuthorizedToLockRoom,
+            selectIsAuthorizedToRequestAudioEnable,
+            selectIsAuthorizedToRequestVideoEnable,
+            selectIsAuthorizedToRequestScreenshareEnable,
+            selectIsAuthorizedToKickClient,
+            selectIsAuthorizedToEndMeeting,
+            selectIsAuthorizedToAskToSpeak,
+            selectIsAuthorizedToSpotlight,
+            selectIsAuthorizedToManageBreakout,
+            selectIsAuthorizedToManageRoomIntegration,
+        };
 
-        describe("selectIsAuthorizedToKickClient", () => {
-            it.each`
-                localParticipantRole | expectedResult
-                ${"visitor"}         | ${false}
-                ${"host"}            | ${true}
-            `(
-                "should return $expectedResult when localParticipantRole=$localParticipantRole",
-                ({ localParticipantRole, expectedResult }) => {
-                    expect(selectIsAuthorizedToKickClient.resultFunc(localParticipantRole)).toEqual(expectedResult);
-                },
-            );
-        });
+        const moderators = ["owner", "member", "host", "assistant"];
+        const expectedRoles: Record<keyof typeof selectors, { claimed: string[]; unclaimed: string[] }> = {
+            selectIsAuthorizedToLockRoom: { claimed: moderators, unclaimed: ["visitor", "granted_visitor"] },
+            selectIsAuthorizedToRequestAudioEnable: { claimed: moderators, unclaimed: moderators },
+            selectIsAuthorizedToRequestVideoEnable: { claimed: moderators, unclaimed: moderators },
+            selectIsAuthorizedToRequestScreenshareEnable: { claimed: moderators, unclaimed: moderators },
+            selectIsAuthorizedToKickClient: { claimed: moderators, unclaimed: moderators },
+            selectIsAuthorizedToEndMeeting: { claimed: moderators, unclaimed: moderators },
+            selectIsAuthorizedToAskToSpeak: { claimed: moderators, unclaimed: moderators },
+            selectIsAuthorizedToSpotlight: { claimed: moderators, unclaimed: moderators },
+            selectIsAuthorizedToManageBreakout: { claimed: moderators, unclaimed: ["visitor", "granted_visitor"] },
+            selectIsAuthorizedToManageRoomIntegration: {
+                claimed: ["owner", "host", "assistant"],
+                unclaimed: ["owner", "host", "assistant"],
+            },
+        };
 
-        describe("selectIsAuthorizedToEndMeeting", () => {
-            it.each`
-                localParticipantRole | expectedResult
-                ${"visitor"}         | ${false}
-                ${"host"}            | ${true}
-            `(
-                "should return $expectedResult when localParticipantRole=$localParticipantRole",
-                ({ localParticipantRole, expectedResult }) => {
-                    expect(selectIsAuthorizedToEndMeeting.resultFunc(localParticipantRole)).toEqual(expectedResult);
-                },
-            );
-        });
+        const roles: RoleName[] = ["owner", "member", "assistant", "host", "visitor", "granted_visitor"];
+        const cases = (Object.keys(selectors) as Array<keyof typeof selectors>).flatMap((selectorName) =>
+            roles.flatMap((roleName) =>
+                (["claimed", "unclaimed"] as const).map((room) => ({
+                    selectorName,
+                    roleName,
+                    room,
+                    expected: expectedRoles[selectorName][room].includes(roleName),
+                })),
+            ),
+        );
 
-        describe("selectIsAuthorizedToRequestAudioEnable", () => {
-            it.each`
-                localParticipantRole | expectedResult
-                ${"visitor"}         | ${false}
-                ${"host"}            | ${true}
-            `(
-                "should return $expectedResult when localParticipantRole=$localParticipantRole",
-                ({ localParticipantRole, expectedResult }) => {
-                    expect(selectIsAuthorizedToRequestAudioEnable.resultFunc(localParticipantRole)).toEqual(
-                        expectedResult,
-                    );
-                },
-            );
-        });
+        it.each(cases)(
+            "$selectorName is $expected for $roleName, room $room",
+            ({ selectorName, roleName, room, expected }) => {
+                const state = {
+                    authorization: { ...authorizationSliceInitialState, roleName },
+                    room: { ...roomSliceInitialState, isClaimed: room === "claimed" },
+                } as unknown as RootState;
 
-        describe("selectIsAuthorizedToRequestVideoEnable", () => {
-            it.each`
-                localParticipantRole | expectedResult
-                ${"visitor"}         | ${false}
-                ${"host"}            | ${true}
-            `(
-                "should return $expectedResult when localParticipantRole=$localParticipantRole",
-                ({ localParticipantRole, expectedResult }) => {
-                    expect(selectIsAuthorizedToRequestAudioEnable.resultFunc(localParticipantRole)).toEqual(
-                        expectedResult,
-                    );
-                },
-            );
-        });
+                expect(selectors[selectorName](state)).toEqual(expected);
+            },
+        );
 
-        describe("selectIsAuthorizedToRequestScreenshareEnable", () => {
-            it.each`
-                localParticipantRole | expectedResult
-                ${"visitor"}         | ${false}
-                ${"host"}            | ${true}
-            `(
-                "should return $expectedResult when localParticipantRole=$localParticipantRole",
-                ({ localParticipantRole, expectedResult }) => {
-                    expect(selectIsAuthorizedToRequestScreenshareEnable.resultFunc(localParticipantRole)).toEqual(
-                        expectedResult,
-                    );
-                },
-            );
+        it("uses the claimed room's roles until the room is joined", () => {
+            const state = {
+                authorization: { ...authorizationSliceInitialState, roleName: "visitor" },
+                room: roomSliceInitialState,
+            } as unknown as RootState;
+
+            expect(selectIsAuthorizedToLockRoom(state)).toBe(false);
         });
     });
 });
