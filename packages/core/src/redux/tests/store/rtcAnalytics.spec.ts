@@ -14,6 +14,7 @@ import { recordingRequestStarted } from "../../slices/cloudRecording";
 import MockMediaStream from "../../../__mocks__/MediaStream";
 import { doSetDevice, initialLocalMediaState } from "../../slices/localMedia";
 import { audioDenoiserApplied, audioDenoiserCleared } from "../../slices/audioDenoiser";
+import { cameraEffectsCleared, cameraEffectsPaused, cameraEffectsUpdated } from "../../slices/cameraEffects";
 
 describe("actions", () => {
     it("doRtcAnalyticsCustomEventsInitialize", async () => {
@@ -32,6 +33,7 @@ describe("actions", () => {
                 "audioEnabled",
                 "videoEnabled",
                 "audioDenoiser",
+                "cameraEffects",
                 "displayName",
                 "clientId",
                 "externalId",
@@ -415,6 +417,44 @@ describe("middleware", () => {
             expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
                 "audioDenoiser",
                 expect.objectContaining({ enabled: false }),
+            );
+        });
+
+        it("sends cameraEffects when an effect is applied, paused, resumed and cleared", () => {
+            const store = createStore({ withRtcManager: true });
+            store.dispatch(doRtcAnalyticsCustomEventsInitialize());
+            mockRtcManager.sendStatsCustomEvent.mockClear();
+
+            store.dispatch(cameraEffectsUpdated({ effectId: "blur", raw: { stop: jest.fn() } }));
+
+            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+                "cameraEffects",
+                expect.objectContaining({ enabled: true, selectedCameraEffectId: "blur" }),
+            );
+            mockRtcManager.sendStatsCustomEvent.mockClear();
+
+            store.dispatch(cameraEffectsPaused());
+
+            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+                "cameraEffects",
+                expect.objectContaining({ enabled: false, selectedCameraEffectId: "blur" }),
+            );
+            mockRtcManager.sendStatsCustomEvent.mockClear();
+
+            // resuming applies the same effect again
+            store.dispatch(cameraEffectsUpdated({ effectId: "blur", raw: { stop: jest.fn() } }));
+
+            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+                "cameraEffects",
+                expect.objectContaining({ enabled: true, selectedCameraEffectId: "blur" }),
+            );
+            mockRtcManager.sendStatsCustomEvent.mockClear();
+
+            store.dispatch(cameraEffectsCleared());
+
+            expect(mockRtcManager.sendStatsCustomEvent).toHaveBeenCalledWith(
+                "cameraEffects",
+                expect.objectContaining({ enabled: false, selectedCameraEffectId: null }),
             );
         });
     });
