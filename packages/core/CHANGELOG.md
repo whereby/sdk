@@ -1,5 +1,11 @@
 # @whereby.com/core
 
+## 1.34.4
+
+### Patch Changes
+
+- ab9c9ac: Send the local media's tracks to rtcstats as `localStream` `tracks` instead of `stream`
+
 ## 1.34.3
 
 ### Patch Changes
