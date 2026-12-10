@@ -52,6 +52,7 @@ import {
     LocalParticipantQualityReport,
     selectRoomConnectionSessionId,
     selectRoomLockState,
+    selectRoomConnectionKickReason,
 } from "../../redux";
 
 import { RoomConnectionState } from "./types";
@@ -110,6 +111,7 @@ export const selectRoomConnectionState = createSelector(
     selectLocalParticipantQualityReport,
     selectRoomConnectionSessionId,
     selectRoomLockState,
+    selectRoomConnectionKickReason,
     (
         chatMessages,
         fileUploads,
@@ -161,6 +163,7 @@ export const selectRoomConnectionState = createSelector(
         localParticipantQualityReport,
         roomSessionId,
         roomLockState,
+        kickReason,
     ) => {
         // Main-room participants that are spotlighted broadcast their audio/video into every group.
         // Only relevant for participants who are currently inside a group.
@@ -266,6 +269,7 @@ export const selectRoomConnectionState = createSelector(
             },
             roomSessionId: roomSessionId ?? null,
             isLocked: roomLockState,
+            kickReason,
             screenshares,
             waitingParticipants,
             spotlightedParticipants: spotlightedClientViews,

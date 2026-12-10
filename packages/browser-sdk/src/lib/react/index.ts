@@ -53,6 +53,7 @@ export type {
     CloudRecordingState as CloudRecording,
     LiveStreamState as LiveStreaming,
     BreakoutState as Breakout,
+    KickReason,
     KnockResponse,
     LocalParticipantState as LocalParticipant,
     RemoteParticipantState as RemoteParticipant,
