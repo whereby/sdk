@@ -253,6 +253,23 @@ describe("audioDenoiserSlice", () => {
     });
 
     describe("reactors", () => {
+        it("applies the denoiser once local media starts, when it was turned on before", async () => {
+            const store = createStore({ initialState: { localMedia: startedLocalMedia({ status: "inactive" }) } });
+            await store.dispatch(audioDenoiserSlice.doAudioDenoiserEnable()).unwrap();
+            expect(applyAudioDenoiser).not.toHaveBeenCalled();
+
+            const micTrack = createLiveTrack("audio", audioDevice.deviceId);
+            const stream = new MockMediaStream([micTrack]);
+            await store.dispatch(localMediaSlice.doStartLocalMedia(stream)).unwrap();
+            for (let i = 0; i < 10; i++) {
+                await Promise.resolve();
+            }
+
+            expect(applyAudioDenoiser).toHaveBeenCalledWith(expect.objectContaining({ inputStream: stream }));
+            expect(audioDenoiserSlice.selectAudioDenoiserEnabled(store.getState())).toBe(true);
+            expect(stream.getAudioTracks()).not.toContain(micTrack);
+        });
+
         it("stops the denoiser when the app stops", async () => {
             const { store } = storeWithMicrophone();
             store.dispatch(

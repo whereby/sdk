@@ -1,10 +1,11 @@
-import { createSlice, PayloadAction } from "@reduxjs/toolkit";
+import { createSlice, isAnyOf, PayloadAction } from "@reduxjs/toolkit";
 import { createAppAsyncThunk } from "../thunk";
 import { RootState } from "../store";
 import { startAppListening } from "../listenerMiddleware";
 import { doAppStop } from "./app";
 import {
     doLocalStreamEffect,
+    doStartLocalMedia,
     doSwitchLocalStream,
     selectLocalMediaIsSwitchingStream,
     selectLocalMediaStream,
@@ -200,10 +201,10 @@ startAppListening({
     },
 });
 
-// After a stream switch, reapply the denoiser onto the new stream if the
-// user still wants it on.
+// Apply the denoiser to the stream local media starts with, or the one a switch ends with, if the user wants it on.
+// It can be turned on before local media starts, and doStartLocalMedia doesn't go through doSwitchLocalStream.
 startAppListening({
-    actionCreator: doSwitchLocalStream.fulfilled,
+    matcher: isAnyOf(doStartLocalMedia.fulfilled, doSwitchLocalStream.fulfilled),
     effect: async (_, { getState, dispatch }) => {
         const state = getState();
         if (selectAudioDenoiserWanted(state) && !selectAudioDenoiserEnabled(state)) {
