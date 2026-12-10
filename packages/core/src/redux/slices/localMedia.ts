@@ -634,7 +634,8 @@ export const doStartLocalMedia = createAppAsyncThunk(
 
         // Resolve if existing stream is passed
         if ("getTracks" in payload) {
-            return Promise.resolve({ stream: payload, onDeviceChange });
+            await dispatch(doUpdateDeviceList());
+            return { stream: payload, onDeviceChange };
         }
 
         if (!(payload.audio || payload.video)) {
