@@ -133,6 +133,10 @@ describe("actions", () => {
                     onDeviceChange: expect.any(Function),
                     microphoneEnabled: true,
                     currentMicrophoneDeviceId: audioDevice.deviceId,
+                    devices: {
+                        0: expect.objectContaining({ deviceId: audioDevice.deviceId }),
+                        1: expect.objectContaining({ deviceId: videoDevice.deviceId }),
+                    },
                 });
             });
         });
