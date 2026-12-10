@@ -134,7 +134,24 @@ export interface ChatMessageError {
     error: FileShareErrorCode;
 }
 
-export function isFileShareError(payload: ChatMessage | ChatMessageError): payload is ChatMessageError {
+/**
+ * Any error the server sends back on `chat_message` when it refuses a message, such as `too_long_text`,
+ * `invalid_parameters` or `rate_limit_exceeded`. Nothing in it says which message it answers.
+ */
+export interface ChatMessageSendError {
+    error: string;
+    data?: unknown;
+}
+
+export function isChatMessageSendError(
+    payload: ChatMessage | ChatMessageError | ChatMessageSendError,
+): payload is ChatMessageSendError {
+    return typeof (payload as ChatMessageSendError).error === "string";
+}
+
+export function isFileShareError(
+    payload: ChatMessage | ChatMessageError | ChatMessageSendError,
+): payload is ChatMessageError {
     return "error" in payload && (FILE_SHARE_ERROR_CODES as readonly string[]).includes(payload.error);
 }
 
@@ -587,7 +604,7 @@ export interface SignalEvents {
     client_unable_to_join: ClientUnableToJoinEvent;
     cloud_recording_started: CloudRecordingStartedEvent;
     cloud_recording_stopped: void;
-    chat_message: ChatMessage | ChatMessageError;
+    chat_message: ChatMessage | ChatMessageError | ChatMessageSendError;
     chat_message_removed: ChatMessageRemoved;
     connect: void;
     connect_error: void;
