@@ -46,7 +46,18 @@ export interface RoomConnectionActions {
     kickParticipant: (clientId: string) => void;
     endMeeting: (stayBehind?: boolean) => void;
     rejectWaitingParticipant: (participantId: string, response?: string) => void;
-    sendChatMessage: (text: string, parentId?: string, isBroadcast?: boolean, mentions?: ChatMessageMention[]) => void;
+    /**
+     * Returns the message's `localId`. The message is in `chatMessages` straight away with `deliveryStatus` `pending`.
+     * Returns `undefined` when the room isn't connected.
+     */
+    sendChatMessage: (
+        text: string,
+        parentId?: string,
+        isBroadcast?: boolean,
+        mentions?: ChatMessageMention[],
+    ) => string | undefined;
+    /** Sends a message whose `deliveryStatus` is `failed` again, by its `localId`. */
+    retryChatMessage: (localId: string) => void;
     removeChatMessage: (id: string, sig?: string | null) => void;
     sendFiles: (files: File[], options?: SendFilesOptions) => void;
     downloadFile: (file: ChatFileShare) => Promise<Blob>;

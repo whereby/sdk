@@ -110,6 +110,7 @@ export default function VideoExperience({
         knock,
         cancelKnock,
         sendChatMessage,
+        retryChatMessage,
         removeChatMessage,
         sendFiles,
         downloadFile,
@@ -904,9 +905,14 @@ export default function VideoExperience({
                         {chatMessages.length > 0 && <h3>Chat messages</h3>}
                         {chatMessages.map((m) => {
                             const parent = m.parentId ? chatMessages.find((cM) => cM.id === m.parentId) : undefined;
+                            // A pending or failed message has no server id yet, so it can't be removed or replied to.
+                            const isDelivered = !m.deliveryStatus || m.deliveryStatus === "sent";
 
                             return (
-                                <div key={m.id} className={m.mentionsLocalParticipant ? "chatMention" : undefined}>
+                                <div
+                                    key={m.localId ?? m.id}
+                                    className={m.mentionsLocalParticipant ? "chatMention" : undefined}
+                                >
                                     {m.mentionsLocalParticipant && <b>(mentions you) </b>}
                                     {m.parentId && (
                                         <div style={{ fontSize: "12px", fontWeight: "bold", marginBottom: "4px" }}>
@@ -914,7 +920,16 @@ export default function VideoExperience({
                                         </div>
                                     )}
                                     {m.removed ? <s>{m.text}</s> : m.text}{" "}
-                                    {!m.removed && (m.sig || showHostControls) && (
+                                    {m.deliveryStatus === "pending" && <i className="chatDelivery">Sending…</i>}
+                                    {m.deliveryStatus === "failed" && m.localId && (
+                                        <span className="chatDelivery chatDeliveryFailed">
+                                            Not sent ({m.deliveryError}) ·{" "}
+                                            <button type="button" onClick={() => retryChatMessage(m.localId as string)}>
+                                                Retry
+                                            </button>
+                                        </span>
+                                    )}
+                                    {isDelivered && !m.removed && (m.sig || showHostControls) && (
                                         <button type="button" onClick={() => removeChatMessage(m.id, m.sig)}>
                                             Remove
                                         </button>
@@ -924,7 +939,7 @@ export default function VideoExperience({
                                             ⬇ {m.file.name} ({Math.round(m.file.size / 1024)} KB)
                                         </button>
                                     )}
-                                    {!m.removed && (
+                                    {isDelivered && !m.removed && (
                                         <button type="button" onClick={() => setChatMessageParent(m.id)}>
                                             Reply
                                         </button>
