@@ -35,6 +35,7 @@ export class Assistant extends EventEmitter<AssistantEvents> {
     private remoteMediaTracks: Record<string, { participantId: string; track: wrtc.MediaStreamTrack }> = {};
     private roomUrl: string | null = null;
     private stateSubscriptions: (() => void)[] = [];
+    private localSources: { audio: AudioSource; video: VideoSource } | null = null;
 
     constructor({ assistantKey }: AssistantOptions) {
         super();
@@ -114,8 +115,25 @@ export class Assistant extends EventEmitter<AssistantEvents> {
         });
     };
 
-    public joinRoom(roomUrl: string) {
+    // Core only hands tracks to the rtc layer that are in the stream when it starts
+    private async startOwnMedia() {
+        if (this.localSources) {
+            return this.localSources;
+        }
+        const audio = new AudioSource();
+        const video = new VideoSource();
+        const stream = new wrtc.MediaStream([audio.createTrack(), video.createTrack()]);
+
+        stream.getTracks().forEach((track) => (track.enabled = false));
+        this.localSources = { audio, video };
+        await this.localMedia.startMedia(stream);
+
+        return this.localSources;
+    }
+
+    public async joinRoom(roomUrl: string) {
         this.roomUrl = roomUrl;
+        await this.startOwnMedia();
         this.roomConnection.initialize({
             localMediaOptions: {
                 audio: false,
@@ -136,38 +154,14 @@ export class Assistant extends EventEmitter<AssistantEvents> {
         audioSource: AudioSource | null;
         videoSource: VideoSource | null;
     }> {
-        const localMediaState = this.localMedia.getState();
-        const localMediaStream = localMediaState.localStream || new wrtc.MediaStream([]);
-
-        // Remove all existing tracks from local stream, if any
-        localMediaStream.getTracks().forEach((existingTrack) => {
-            localMediaStream.removeTrack(existingTrack);
-            existingTrack.stop();
-        });
-
-        let newLocalAudioSource: AudioSource | null = null;
-        let newLocalVideoSource: VideoSource | null = null;
-
-        if (audio) {
-            newLocalAudioSource = new AudioSource();
-            localMediaStream.addTrack(newLocalAudioSource.createTrack());
-        }
-
-        if (video) {
-            newLocalVideoSource = new VideoSource();
-            localMediaStream.addTrack(newLocalVideoSource.createTrack());
-        }
-
-        if (!localMediaState.localStream) {
-            await this.localMedia.startMedia(localMediaStream);
-        }
+        const sources = await this.startOwnMedia();
 
         this.localMedia.toggleMicrophone(audio);
         this.localMedia.toggleCamera(video);
 
         return {
-            audioSource: newLocalAudioSource,
-            videoSource: newLocalVideoSource,
+            audioSource: audio ? sources.audio : null,
+            videoSource: video ? sources.video : null,
         };
     }
 
