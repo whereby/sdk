@@ -228,6 +228,7 @@ export const doConnectRtc = createAppThunk(() => (dispatch, getState) => {
         webrtcProvider,
         features: {
             isNodeSdk,
+            producerCpuOveruseWatchOff: isNodeSdk,
             lowDataModeEnabled: false,
             sfuServerOverrideHost: undefined,
             turnServerOverrideHost: undefined,

@@ -48,7 +48,8 @@ Object.defineProperty(global.navigator, "mediaDevices", {
             new Promise((resolve) =>
                 resolve([
                     {
-                        deviceId: "default",
+                        // The id wrtc's own audio tracks report, so core finds the device of the assistant's track
+                        deviceId: "FakeAudioDevice",
                         groupId: uuid(),
                         kind: "audioinput",
                         label: "Dummy audio device",
