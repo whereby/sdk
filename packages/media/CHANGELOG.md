@@ -1,5 +1,12 @@
 # @whereby.com/media
 
+## 11.8.2
+
+### Patch Changes
+
+- 7cb4e30: Add `"owner"` and `"member"` to `RoleName`. The signal server already sends them for logged-in owners and members of
+  a room.
+
 ## 11.8.1
 
 ### Patch Changes
