@@ -218,7 +218,7 @@ export const doEndMeeting = createAppAuthorizedThunk(
             socket?.emit("kick_client", { clientIds: clientsToKick, reasonId: "end-meeting" });
         }
 
-        if (!payload.stayBehind) {
+        if (!payload.stayBehind && selectAppIsActive(state)) {
             dispatch(doAppStop());
         }
     },

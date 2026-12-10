@@ -431,8 +431,10 @@ startAppListening({
 
 startAppListening({
     actionCreator: signalEvents.clientKicked,
-    effect: (_, { dispatch }) => {
-        dispatch(doAppStop());
+    effect: (_, { dispatch, getState }) => {
+        if (selectAppIsActive(getState())) {
+            dispatch(doAppStop());
+        }
     },
 });
 

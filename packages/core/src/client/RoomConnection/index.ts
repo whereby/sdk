@@ -8,6 +8,7 @@ import {
     doAcceptWaitingParticipant,
     doAppStart,
     doAppStop,
+    selectAppIsActive,
     doOrganizationFetch,
     doCancelKnock,
     doBreakoutJoin,
@@ -698,7 +699,9 @@ export class RoomConnectionClient extends BaseClient<RoomConnectionState, RoomCo
      * This method will reset the client state.
      */
     public leaveRoom() {
-        this.store.dispatch(doAppStop());
+        if (selectAppIsActive(this.store.getState())) {
+            this.store.dispatch(doAppStop());
+        }
         this.selfId = null;
     }
 
@@ -1183,7 +1186,9 @@ export class RoomConnectionClient extends BaseClient<RoomConnectionState, RoomCo
      */
     public destroy() {
         super.destroy();
-        this.store.dispatch(doAppStop());
+        if (selectAppIsActive(this.store.getState())) {
+            this.store.dispatch(doAppStop());
+        }
         this.removeAllListeners();
         this.selfId = null;
         this.breakoutSubscribers.clear();
