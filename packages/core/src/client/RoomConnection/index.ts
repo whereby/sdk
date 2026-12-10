@@ -921,19 +921,21 @@ export class RoomConnectionClient extends BaseClient<RoomConnectionState, RoomCo
     }
 
     /**
-     * Spotlight a participant.
-     * @param participantId - The ID of the participant to spotlight.
+     * Spotlight a participant's camera or screenshare.
+     * @param clientViewId - The participant's id for their camera, or the screenshare's view id
+     * (`pres-<participantId>`) for their screenshare.
      */
-    public spotlightParticipant(participantId: string) {
-        this.store.dispatch(doSpotlightParticipant({ id: participantId }));
+    public spotlightParticipant(clientViewId: string) {
+        this.store.dispatch(doSpotlightParticipant({ id: clientViewId }));
     }
 
     /**
-     * Remove spotlight from a participant.
-     * @param participantId - The ID of the participant to remove spotlight from.
+     * Remove the spotlight from a participant's camera or screenshare. Requires host privileges, except for the
+     * local participant's own camera and screenshare.
+     * @param clientViewId - As for `spotlightParticipant`.
      */
-    public removeSpotlight(participantId: string) {
-        this.store.dispatch(doRemoveSpotlight({ id: participantId }));
+    public removeSpotlight(clientViewId: string) {
+        this.store.dispatch(doRemoveSpotlight({ id: clientViewId }));
     }
 
     /**

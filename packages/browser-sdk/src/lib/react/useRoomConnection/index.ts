@@ -157,13 +157,10 @@ export function useRoomConnection(
         [client],
     );
     const spotlightParticipant = React.useCallback(
-        (participantId: string) => client.spotlightParticipant(participantId),
+        (clientViewId: string) => client.spotlightParticipant(clientViewId),
         [client],
     );
-    const removeSpotlight = React.useCallback(
-        (participantId: string) => client.removeSpotlight(participantId),
-        [client],
-    );
+    const removeSpotlight = React.useCallback((clientViewId: string) => client.removeSpotlight(clientViewId), [client]);
     const kickParticipant = React.useCallback(
         (participantId: string) => client.kickParticipant(participantId),
         [client],

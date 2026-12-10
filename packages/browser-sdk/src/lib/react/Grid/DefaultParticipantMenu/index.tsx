@@ -15,6 +15,7 @@ import { useGridCell } from "../GridContext";
 import { PopOutIcon } from "../../../PopOutIcon";
 import { PopInIcon } from "../../../PopInIcon";
 import { useGridParticipants } from "../useGridParticipants";
+import { WherebyContext } from "../../Provider";
 
 interface DefaultParticipantMenuProps {
     participant: ClientView;
@@ -26,6 +27,9 @@ function DefaultParticipantMenu({ participant }: DefaultParticipantMenuProps) {
     const { isHovered, maximizedParticipant, floatingParticipant } = useGridCell();
     const isMaximized = maximizedParticipant?.id === participant.id;
     const isFloating = floatingParticipant?.id === participant.id;
+    const canSpotlight = !!React.useContext(WherebyContext)?.getGrid().getState().canSpotlight;
+    // Without canSpotlight, participants can only take their own client views off the stage.
+    const showSpotlightItem = canSpotlight || (participant.isLocalClient && !!isSpotlighted);
 
     if (!isHovered) {
         return null;
@@ -79,17 +83,19 @@ function DefaultParticipantMenu({ participant }: DefaultParticipantMenuProps) {
                     <MaximizeOnIcon height={16} width={16} />
                     {isMaximized ? "Minimize" : "Maximize"}
                 </ParticipantMenuItem>
-                <ParticipantMenuItem
-                    participantAction={"spotlight"}
-                    style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "10px",
-                    }}
-                >
-                    <SpotlightIcon height={16} width={16} />
-                    {isSpotlighted ? "Remove spotlight" : "Spotlight"}
-                </ParticipantMenuItem>
+                {showSpotlightItem ? (
+                    <ParticipantMenuItem
+                        participantAction={"spotlight"}
+                        style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "10px",
+                        }}
+                    >
+                        <SpotlightIcon height={16} width={16} />
+                        {isSpotlighted ? "Remove spotlight" : "Spotlight"}
+                    </ParticipantMenuItem>
+                ) : null}
             </ParticipantMenuContent>
         </ParticipantMenu>
     );
