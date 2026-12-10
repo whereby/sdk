@@ -1,5 +1,13 @@
 # @whereby.com/core
 
+## 1.35.1
+
+### Patch Changes
+
+- f9c893c: Update the device list when local media is started with a stream
+- 5c68447: Turn off the SFU CPU overuse watch in Node.js, where sender stats aren't available
+- b131997: Keep local media started before joining a room running, so joining no longer hangs when the app starts the camera and microphone before it joins. Local media is now stopped only when leaving a room.
+
 ## 1.35.0
 
 ### Minor Changes

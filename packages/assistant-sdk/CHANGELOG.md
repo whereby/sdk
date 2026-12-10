@@ -1,5 +1,15 @@
 # @whereby.com/assistant-sdk
 
+## 1.2.173
+
+### Patch Changes
+
+- aa8eb1f: Start the assistant's local media before joining the room
+- Updated dependencies [f9c893c]
+- Updated dependencies [5c68447]
+- Updated dependencies [b131997]
+  - @whereby.com/core@1.35.1
+
 ## 1.2.172
 
 ### Patch Changes
