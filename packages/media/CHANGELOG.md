@@ -1,5 +1,11 @@
 # @whereby.com/media
 
+## 11.8.1
+
+### Patch Changes
+
+- 176e6d4: `ClientKickedEvent` has the optional `reasonId` the server sends with `client_kicked`, typed as the new `KickReason`.
+
 ## 11.8.0
 
 ### Minor Changes

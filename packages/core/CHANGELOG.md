@@ -1,5 +1,22 @@
 # @whereby.com/core
 
+## 1.35.0
+
+### Minor Changes
+
+- 6868541: The room connection state says why you were removed from the room. `kickReason` is a `KickReason`: `"end-meeting"`
+  when the host ended the meeting for everyone and `"kick"` when the host removed you, taken from the server's
+  `client_kicked`. It's null until you're kicked, and cleared when you join again. `selectRoomConnectionKickReason`
+  reads it from the store.
+
+### Patch Changes
+
+- 6bd58eb: Let participants who can't spotlight remove the spotlight from their own camera or screenshare, as in the Whereby app. `removeSpotlight(id)` no longer needs host privileges when `id` is one of the local participant's own client views. `VideoGrid`'s default participant menu shows Spotlight only to participants who can spotlight, and Remove spotlight on a participant's own spotlighted tiles.
+- d91df98: Fix spotlighting a screenshare. `spotlightParticipant(id)` and `removeSpotlight(id)` (on `GridClient`, `RoomConnectionClient` and `useRoomConnection`) take a client view id: the participant's id for their camera, as before, or the screenshare's view id (`pres-<participantId>`) for their screenshare. Spotlight in `VideoGrid`'s participant menu now works on screenshare tiles, and spotlighting a camera no longer depends on the order of the client views.
+- Updated dependencies [176e6d4]
+  - @whereby.com/media@11.8.1
+  - @whereby.com/audio-denoiser@1.0.52
+
 ## 1.34.6
 
 ### Patch Changes
