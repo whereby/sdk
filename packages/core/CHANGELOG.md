@@ -1,5 +1,12 @@
 # @whereby.com/core
 
+## 1.34.6
+
+### Patch Changes
+
+- dd3038c: Stop the app only once when leaving a room more than once
+- f10a2b2: Forget the picked speaker when it's no longer in the device list
+
 ## 1.34.5
 
 ### Patch Changes
