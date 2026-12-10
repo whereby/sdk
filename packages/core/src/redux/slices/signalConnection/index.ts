@@ -11,6 +11,8 @@ import {
     ChatMessage,
     ChatMessageRemoved,
     ChatMessageError,
+    ChatMessageSendError,
+    isChatMessageSendError,
     isFileShareError,
     ClientKickedEvent,
     ClientLeftEvent,
@@ -70,9 +72,13 @@ function forwardSocketEvents(socket: ServerSocket, dispatch: ThunkDispatch<RootS
     socket.on("client_metadata_received", (payload: ClientMetadataReceivedEvent) =>
         dispatch(signalEvents.clientMetadataReceived(payload)),
     );
-    socket.on("chat_message", (payload: ChatMessage | ChatMessageError) => {
+    socket.on("chat_message", (payload: ChatMessage | ChatMessageError | ChatMessageSendError) => {
         if (isFileShareError(payload)) {
             dispatch(signalEvents.fileSharingError(payload));
+            return;
+        }
+        if (isChatMessageSendError(payload)) {
+            dispatch(signalEvents.chatMessageError(payload));
             return;
         }
         dispatch(signalEvents.chatMessage(payload));

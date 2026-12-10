@@ -8,6 +8,7 @@ import {
 } from "@whereby.com/media";
 import { LocalParticipant, RemoteParticipant, Screenshare } from "../../RoomParticipant";
 import {
+    ChatMessageDeliveryStatus,
     RemoteParticipantQualityReport,
     LocalParticipantQualityReport,
     ClientView,
@@ -32,6 +33,7 @@ export type {
     RoomIntegrationProps,
 } from "@whereby.com/media";
 export type {
+    ChatMessageDeliveryStatus,
     CallQualityLevel,
     CPUQualityLevel,
     RemoteParticipantQualityReport,
@@ -82,6 +84,15 @@ export interface ChatMessageState {
     timestamp: string;
     text: string;
     file?: ChatFileShare;
+    /**
+     * Set on messages sent from this client, and stays the same after the server gives the message its own `id`.
+     * Use it as the React key and to retry a failed message.
+     */
+    localId?: string;
+    /** For messages sent from this client: `pending` until the server confirms it, then `sent`, or `failed`. */
+    deliveryStatus?: ChatMessageDeliveryStatus;
+    /** Why a message failed: the server's error code (such as `too_long_text`), or `timeout`. */
+    deliveryError?: string;
 }
 export type ScreenshareState = Screenshare;
 
@@ -95,6 +106,15 @@ export type ChatMessage = Pick<
     file?: ChatFileShare;
     mentions?: ChatMessageMention[];
     mentionsLocalParticipant: boolean;
+    /**
+     * Set on messages sent from this client, and stays the same after the server gives the message its own `id`.
+     * Use it as the React key and to retry a failed message.
+     */
+    localId?: string;
+    /** For messages sent from this client: `pending` until the server confirms it, then `sent`, or `failed`. */
+    deliveryStatus?: ChatMessageDeliveryStatus;
+    /** Why a message failed: the server's error code (such as `too_long_text`), or `timeout`. */
+    deliveryError?: string;
 };
 
 export type CloudRecordingState = {
