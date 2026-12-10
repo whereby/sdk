@@ -13,7 +13,7 @@ export const useAudioOutput = (
 ) => {
     const client = React.useContext(WherebyContext)?.getLocalMedia();
     const [currentSpeakerId, setCurrentSpeakerId] = React.useState<string | undefined>(
-        client?.getState().currentSpeakerDeviceId ?? "default",
+        client?.getState().currentSpeakerDeviceId,
     );
 
     const listener = React.useCallback((speakerId?: string) => {
@@ -29,7 +29,7 @@ export const useAudioOutput = (
     }, [client]);
 
     React.useEffect(() => {
-        if (!element.current || muted || !stream || !currentSpeakerId) {
+        if (!element.current || muted || !stream) {
             return;
         }
 
@@ -46,10 +46,16 @@ export const useAudioOutput = (
         }
 
         if (element.current.setSinkId) {
-            element.current.setSinkId(currentSpeakerId).catch((err) => {
-                console.warn(`Failed to set audio output device: ${err}`);
-                return;
-            });
+            if (currentSpeakerId) {
+                element.current.setSinkId(currentSpeakerId).catch((err) => {
+                    console.warn(`Failed to set audio output device: ${err}`);
+                    return;
+                });
+            } else if (element.current.sinkId) {
+                element.current.setSinkId("").catch((err) => {
+                    console.warn(`Failed to reset audio output device: ${err}`);
+                });
+            }
         }
     }, [stream, element, currentSpeakerId, muted]);
 };

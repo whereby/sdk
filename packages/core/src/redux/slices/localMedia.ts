@@ -66,7 +66,6 @@ export interface LocalMediaState {
 export const initialLocalMediaState: LocalMediaState = {
     busyDeviceIds: [],
     cameraEnabled: false,
-    currentSpeakerDeviceId: "default",
     devices: [],
     hdMode: true,
     isSettingCameraDevice: false,
@@ -122,7 +121,7 @@ export const localMediaSlice = createSlice({
         setCurrentSpeakerDeviceId(state, action: PayloadAction<{ deviceId?: string }>) {
             return {
                 ...state,
-                currentSpeakerDeviceId: action.payload.deviceId ?? "default",
+                currentSpeakerDeviceId: action.payload.deviceId || undefined,
             };
         },
         toggleHdModeEnabled(state, action: PayloadAction<{ enabled?: boolean }>) {
@@ -244,9 +243,16 @@ export const localMediaSlice = createSlice({
             };
         });
         builder.addCase(doUpdateDeviceList.fulfilled, (state, action) => {
+            const { devices } = action.payload;
+            const speakerMissing =
+                !!state.currentSpeakerDeviceId &&
+                devices.some((d) => d.kind === "audiooutput" && d.deviceId) &&
+                !devices.some((d) => d.kind === "audiooutput" && d.deviceId === state.currentSpeakerDeviceId);
+
             return {
                 ...state,
-                devices: action.payload.devices,
+                devices,
+                ...(speakerMissing && { currentSpeakerDeviceId: undefined }),
             };
         });
         builder.addCase(doStartLocalMedia.pending, (state, action) => {
