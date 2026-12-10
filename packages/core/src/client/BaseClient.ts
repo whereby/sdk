@@ -5,10 +5,13 @@ export abstract class BaseClient<TState, TEvents extends Record<string, unknown[
     protected store: AppStore;
     protected previousState: TState;
     private stateSubscribers = new Set<(state: TState) => void>();
+    private previousStoreState: ReturnType<AppStore["getState"]>;
+    private isNotifying = false;
 
     constructor(store: AppStore) {
         super();
         this.store = store;
+        this.previousStoreState = store.getState();
         this.previousState = this.getState();
         this.setupEventBridge();
     }
@@ -46,15 +49,30 @@ export abstract class BaseClient<TState, TEvents extends Record<string, unknown[
      */
     private setupEventBridge() {
         this.store.subscribe(() => {
-            const currentState = this.getState();
-
-            if (currentState === this.previousState) {
+            // A subscriber dispatched: the loop below notifies that change once this one is done
+            if (this.isNotifying) {
                 return;
             }
 
-            this.handleStateChanges(currentState, this.previousState);
-            this.stateSubscribers.forEach((callback) => callback(currentState));
-            this.previousState = currentState;
+            this.isNotifying = true;
+            try {
+                // Not on getState(), which a selector returning new objects would keep changing
+                while (this.store.getState() !== this.previousStoreState) {
+                    this.previousStoreState = this.store.getState();
+
+                    const state = this.getState();
+                    const previousState = this.previousState;
+                    if (state === previousState) {
+                        continue;
+                    }
+                    this.previousState = state;
+
+                    this.handleStateChanges(state, previousState);
+                    this.stateSubscribers.forEach((callback) => callback(state));
+                }
+            } finally {
+                this.isNotifying = false;
+            }
         });
     }
 
