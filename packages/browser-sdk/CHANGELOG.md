@@ -1,5 +1,15 @@
 # @whereby.com/browser-sdk
 
+## 3.43.6
+
+### Patch Changes
+
+- 03394c0: Play remote audio once in VideoView, from the video element its ref points to
+- f10a2b2: Only set the audio output when a speaker is picked
+- Updated dependencies [dd3038c]
+- Updated dependencies [f10a2b2]
+  - @whereby.com/core@1.34.6
+
 ## 3.43.5
 
 ### Patch Changes
