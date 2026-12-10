@@ -17,6 +17,7 @@ const devices = [
 
 const mockMediaDevices = {
     addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
     enumerateDevices: jest.fn().mockResolvedValue(devices),
     getUserMedia: jest.fn().mockResolvedValue(new MockMediaStream()),
 };

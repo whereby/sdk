@@ -9,7 +9,7 @@ import {
 import { createAppAsyncThunk, createAppThunk } from "../thunk";
 import { RootState } from "../store";
 import { createReactor, startAppListening } from "../listenerMiddleware";
-import { doAppStart, selectAppInitialMuteStates, selectAppIsActive } from "./app";
+import { doAppStart, doAppStop, selectAppInitialMuteStates, selectAppIsActive } from "./app";
 import { debounce } from "../../utils";
 import { signalEvents } from "./signalConnection/actions";
 import { selectRoomConnectionIsRejoining, selectRoomConnectionStatus } from "./roomConnection/selectors";
@@ -852,10 +852,13 @@ export const selectLocalMediaShouldStop = createSelector(
     },
 );
 
-createReactor([selectLocalMediaShouldStop], ({ dispatch }, localMediaShouldStop) => {
-    if (localMediaShouldStop) {
-        dispatch(doStopLocalMedia());
-    }
+startAppListening({
+    actionCreator: doAppStop,
+    effect: (_, { dispatch, getState }) => {
+        if (selectLocalMediaShouldStop(getState())) {
+            dispatch(doStopLocalMedia());
+        }
+    },
 });
 
 export const selectShouldApplyInitialMuteStates = createSelector(
