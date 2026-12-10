@@ -262,7 +262,7 @@ export function FakeParticipantsProvider({
                     subscribeToRemoteParticipantQualityReport: () => () => {},
                     subscribeToLocalParticipantQualityReport: () => () => {},
                 }),
-                // useAudioElement tracks the current speaker device — static stub
+                // useAudioOutput tracks the current speaker device — static stub
                 getLocalMedia: () => ({
                     getState: () => ({ currentSpeakerDeviceId: "default" }),
                     addListener: () => {},

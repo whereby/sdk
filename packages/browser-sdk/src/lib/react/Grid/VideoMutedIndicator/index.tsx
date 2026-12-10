@@ -1,7 +1,7 @@
 import * as React from "react";
 
 import { Avatar } from "../../Avatar";
-import { useAudioElement } from "../../hooks/useAudioElement";
+import { useAudioOutput } from "../../hooks/useAudioOutput";
 
 interface Props {
     avatarSize?: number;
@@ -22,7 +22,8 @@ function VideoMutedIndicator({
     stream,
     muted,
 }: Props) {
-    const audioElRef = useAudioElement({ stream, muted });
+    const audioElRef = React.useRef<HTMLAudioElement>(null);
+    useAudioOutput(audioElRef, { stream, muted });
     const size = avatarSize ?? (isSmallCell ? 60 : 80);
     return (
         <>

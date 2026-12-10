@@ -7,9 +7,10 @@ import adapterRaw from "webrtc-adapter";
 const adapter = adapterRaw.default ?? adapterRaw;
 const isSafari = adapter.browserDetails?.browser === "safari";
 
-export type AudioElement = HTMLAudioElement & { setSinkId?: (deviceId: string) => void };
-export const useAudioElement = ({ stream, muted }: { stream?: MediaStream | null; muted?: boolean }) => {
-    const audioEl = React.useRef<AudioElement>(null);
+export const useAudioOutput = (
+    element: React.RefObject<HTMLMediaElement | null>,
+    { stream, muted }: { stream?: MediaStream | null; muted?: boolean },
+) => {
     const client = React.useContext(WherebyContext)?.getLocalMedia();
     const [currentSpeakerId, setCurrentSpeakerId] = React.useState<string | undefined>(
         client?.getState().currentSpeakerDeviceId ?? "default",
@@ -28,29 +29,27 @@ export const useAudioElement = ({ stream, muted }: { stream?: MediaStream | null
     }, [client]);
 
     React.useEffect(() => {
-        if (!audioEl.current || muted || !stream || !currentSpeakerId) {
+        if (!element.current || muted || !stream || !currentSpeakerId) {
             return;
         }
 
-        if (audioEl.current.srcObject !== stream) {
-            audioEl.current.srcObject = stream;
+        if (element.current.srcObject !== stream) {
+            element.current.srcObject = stream;
         }
 
         // Safari 27 won't autoplay an <audio> element that has no renderer (WebKit bug 326969),
         // so start playback explicitly.
         if (isSafari) {
-            audioEl.current.play().catch((err) => {
+            element.current.play().catch((err) => {
                 console.warn(`Failed to start audio playback: ${err}`);
             });
         }
 
-        if (audioEl.current.setSinkId) {
-            audioEl.current.setSinkId(currentSpeakerId).catch((err) => {
+        if (element.current.setSinkId) {
+            element.current.setSinkId(currentSpeakerId).catch((err) => {
                 console.warn(`Failed to set audio output device: ${err}`);
                 return;
             });
         }
-    }, [stream, audioEl, currentSpeakerId, muted]);
-
-    return audioEl;
+    }, [stream, element, currentSpeakerId, muted]);
 };

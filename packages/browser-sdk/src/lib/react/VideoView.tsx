@@ -1,6 +1,6 @@
 import * as React from "react";
 import { debounce } from "@whereby.com/core";
-import { useAudioElement } from "./hooks/useAudioElement";
+import { useAudioOutput } from "./hooks/useAudioOutput";
 import { WherebyContext } from "./Provider";
 
 interface VideoViewSelfProps {
@@ -24,7 +24,7 @@ export const VideoView = React.forwardRef<WherebyVideoElement, VideoViewProps>(
         const client = React.useContext(WherebyContext)?.getRoomConnection();
 
         const videoEl = React.useRef<WherebyVideoElement>(null);
-        const audioEl = useAudioElement({ muted, stream });
+        useAudioOutput(videoEl, { muted, stream });
         const onVideoResizeRef = React.useRef(onVideoResize);
         onVideoResizeRef.current = onVideoResize;
 
@@ -118,16 +118,13 @@ export const VideoView = React.forwardRef<WherebyVideoElement, VideoViewProps>(
         }, [muted, stream, videoEl]);
 
         return (
-            <>
-                <video
-                    ref={videoEl}
-                    autoPlay
-                    playsInline
-                    {...rest}
-                    style={{ transform: mirror ? "scaleX(-1)" : "none", width: "100%", height: "100%", ...rest.style }}
-                />
-                <audio ref={audioEl} autoPlay playsInline />
-            </>
+            <video
+                ref={videoEl}
+                autoPlay
+                playsInline
+                {...rest}
+                style={{ transform: mirror ? "scaleX(-1)" : "none", width: "100%", height: "100%", ...rest.style }}
+            />
         );
     },
 );
