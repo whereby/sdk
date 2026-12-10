@@ -68,6 +68,7 @@ function stateWith(
     return {
         roomIntegrations: { ...roomIntegrationsSliceInitialState, ...roomIntegrations },
         authorization: { roleName: rest.roleName ?? "visitor" },
+        room: { isClaimed: true },
         breakout: { startedAt: rest.breakoutActive ? new Date() : null },
         localParticipant: { id: rest.selfId ?? "client-1", breakoutGroup: rest.breakoutGroup ?? "" },
         remoteParticipants: { remoteParticipants: rest.remoteParticipants ?? [] },

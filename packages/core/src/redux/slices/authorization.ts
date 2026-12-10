@@ -4,18 +4,26 @@ import { RootState } from "../store";
 import { signalEvents } from "./signalConnection/actions";
 import { doAppStart } from "./app";
 
-const ROOM_ACTION_PERMISSIONS_BY_ROLE: { [permissionKey: string]: Array<RoleName> } = {
-    canLockRoom: ["host"],
-    canRequestAudioEnable: ["host"],
-    canRequestVideoEnable: ["host"],
-    canRequestScreenshareEnable: ["host"],
-    canKickClient: ["host"],
-    canEndMeeting: ["host"],
-    canAskToSpeak: ["host"],
-    canSpotlight: ["host"],
-    canManageBreakout: ["host"],
-    canManageRoomIntegration: ["host"],
-};
+const MODERATORS: RoleName[] = ["owner", "member", "host", "assistant"];
+
+// Mirrors the server's role lists in roomPermissions.js, for the roles a client can join with. A check here may be
+// looser than the server's but never stricter: the server refuses what it doesn't allow, but nothing gets past a
+// client check that refuses what the server allows.
+const ROOM_ACTION_PERMISSIONS_BY_ROLE = {
+    canLockRoom: { claimed: MODERATORS, unclaimed: ["visitor", "granted_visitor"] },
+    canRequestAudioEnable: { claimed: MODERATORS, unclaimed: MODERATORS },
+    canRequestVideoEnable: { claimed: MODERATORS, unclaimed: MODERATORS },
+    canRequestScreenshareEnable: { claimed: MODERATORS, unclaimed: MODERATORS },
+    canKickClient: { claimed: MODERATORS, unclaimed: MODERATORS },
+    canEndMeeting: { claimed: MODERATORS, unclaimed: MODERATORS },
+    canAskToSpeak: { claimed: MODERATORS, unclaimed: MODERATORS },
+    canSpotlight: { claimed: MODERATORS, unclaimed: MODERATORS },
+    canManageBreakout: { claimed: MODERATORS, unclaimed: ["visitor", "granted_visitor"] },
+    canManageRoomIntegration: {
+        claimed: ["owner", "host", "assistant"],
+        unclaimed: ["owner", "host", "assistant"],
+    },
+} satisfies Record<string, { claimed: RoleName[]; unclaimed: RoleName[] }>;
 
 /**
  * Reducer
@@ -89,38 +97,25 @@ export const selectAssistantKey = (state: RootState) => state.authorization.assi
 
 export const selectAuthorizationRoleName = (state: RootState) => state.authorization.roleName;
 
-export const selectIsAuthorizedToLockRoom = createSelector(selectAuthorizationRoleName, (localParticipantRole) =>
-    ROOM_ACTION_PERMISSIONS_BY_ROLE.canLockRoom.includes(localParticipantRole),
-);
-export const selectIsAuthorizedToRequestAudioEnable = createSelector(
-    selectAuthorizationRoleName,
-    (localParticipantRole) => ROOM_ACTION_PERMISSIONS_BY_ROLE.canRequestAudioEnable.includes(localParticipantRole),
-);
-export const selectIsAuthorizedToRequestVideoEnable = createSelector(
-    selectAuthorizationRoleName,
-    (localParticipantRole) => ROOM_ACTION_PERMISSIONS_BY_ROLE.canRequestVideoEnable.includes(localParticipantRole),
-);
-export const selectIsAuthorizedToRequestScreenshareEnable = createSelector(
-    selectAuthorizationRoleName,
-    (localParticipantRole) =>
-        ROOM_ACTION_PERMISSIONS_BY_ROLE.canRequestScreenshareEnable.includes(localParticipantRole),
-);
-export const selectIsAuthorizedToKickClient = createSelector(selectAuthorizationRoleName, (localParticipantRole) =>
-    ROOM_ACTION_PERMISSIONS_BY_ROLE.canKickClient.includes(localParticipantRole),
-);
-export const selectIsAuthorizedToEndMeeting = createSelector(selectAuthorizationRoleName, (localParticipantRole) =>
-    ROOM_ACTION_PERMISSIONS_BY_ROLE.canEndMeeting.includes(localParticipantRole),
-);
-export const selectIsAuthorizedToAskToSpeak = createSelector(selectAuthorizationRoleName, (localParticipantRole) =>
-    ROOM_ACTION_PERMISSIONS_BY_ROLE.canAskToSpeak.includes(localParticipantRole),
-);
-export const selectIsAuthorizedToSpotlight = createSelector(selectAuthorizationRoleName, (localParticipantRole) =>
-    ROOM_ACTION_PERMISSIONS_BY_ROLE.canSpotlight.includes(localParticipantRole),
-);
-export const selectIsAuthorizedToManageBreakout = createSelector(selectAuthorizationRoleName, (localParticipantRole) =>
-    ROOM_ACTION_PERMISSIONS_BY_ROLE.canManageBreakout.includes(localParticipantRole),
-);
-export const selectIsAuthorizedToManageRoomIntegration = createSelector(
-    selectAuthorizationRoleName,
-    (localParticipantRole) => ROOM_ACTION_PERMISSIONS_BY_ROLE.canManageRoomIntegration.includes(localParticipantRole),
-);
+// Reads state.room directly rather than importing from room.ts: room.ts already imports from this module, and the
+// resulting import cycle would leave the selector undefined at module-eval time.
+const selectRoomIsClaimed = (state: RootState) => state.room.isClaimed;
+
+function createIsAuthorizedSelector(permissionKey: keyof typeof ROOM_ACTION_PERMISSIONS_BY_ROLE) {
+    return createSelector(selectAuthorizationRoleName, selectRoomIsClaimed, (localParticipantRole, isClaimed) => {
+        const roles = ROOM_ACTION_PERMISSIONS_BY_ROLE[permissionKey];
+
+        return (isClaimed === false ? roles.unclaimed : roles.claimed).includes(localParticipantRole);
+    });
+}
+
+export const selectIsAuthorizedToLockRoom = createIsAuthorizedSelector("canLockRoom");
+export const selectIsAuthorizedToRequestAudioEnable = createIsAuthorizedSelector("canRequestAudioEnable");
+export const selectIsAuthorizedToRequestVideoEnable = createIsAuthorizedSelector("canRequestVideoEnable");
+export const selectIsAuthorizedToRequestScreenshareEnable = createIsAuthorizedSelector("canRequestScreenshareEnable");
+export const selectIsAuthorizedToKickClient = createIsAuthorizedSelector("canKickClient");
+export const selectIsAuthorizedToEndMeeting = createIsAuthorizedSelector("canEndMeeting");
+export const selectIsAuthorizedToAskToSpeak = createIsAuthorizedSelector("canAskToSpeak");
+export const selectIsAuthorizedToSpotlight = createIsAuthorizedSelector("canSpotlight");
+export const selectIsAuthorizedToManageBreakout = createIsAuthorizedSelector("canManageBreakout");
+export const selectIsAuthorizedToManageRoomIntegration = createIsAuthorizedSelector("canManageRoomIntegration");

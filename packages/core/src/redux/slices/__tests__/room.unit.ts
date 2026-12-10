@@ -60,7 +60,7 @@ describe("roomSlice", () => {
                     expect(result.lockStateSource).toEqual("signal");
                 });
 
-                describe("room mode", () => {
+                describe("room details", () => {
                     const roomJoined = (room: Partial<SignalRoom>) =>
                         roomSlice.reducer(
                             undefined,
@@ -100,6 +100,11 @@ describe("roomSlice", () => {
                             }).mode,
                         ).toEqual("group");
                         expect(roomJoined({ mode: undefined as unknown as SignalRoom["mode"] }).mode).toEqual("normal");
+                    });
+
+                    it("should keep whether the room is claimed", () => {
+                        expect(roomJoined({ isClaimed: true }).isClaimed).toBe(true);
+                        expect(roomJoined({ isClaimed: false }).isClaimed).toBe(false);
                     });
                 });
             });

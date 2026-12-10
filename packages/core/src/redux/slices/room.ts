@@ -58,6 +58,7 @@ export type RoomFetchStatus = "idle" | "fetching" | "fetched" | "failed";
 
 export interface RoomState {
     isLocked: boolean;
+    isClaimed: boolean | null;
     lockStateSource: RoomLockStateSource | null;
     lockStateRoomUrl: string | null;
     requestedRoomUrl: string | null;
@@ -70,6 +71,7 @@ export interface RoomState {
 
 export const roomSliceInitialState: RoomState = {
     isLocked: false,
+    isClaimed: null,
     lockStateSource: null,
     lockStateRoomUrl: null,
     requestedRoomUrl: null,
@@ -124,6 +126,7 @@ export const roomSlice = createSlice({
 
             return {
                 ...lockStateFromSignal(state, Boolean(room.isLocked)),
+                isClaimed: room.isClaimed,
                 // Signal re-sends room_joined when the room switches between modes, so this stays
                 // current. Fall back to the presence of an SFU, which is what decides P2P vs SFU.
                 mode: room.mode ?? (room.sfuServer ? "group" : "normal"),
