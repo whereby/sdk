@@ -1,7 +1,9 @@
 import * as localMediaSlice from "../../slices/localMedia";
 import { doAppStart, doAppStop, initialState as appInitialState, InitialMuteStates } from "../../slices/app";
 import { signalEvents } from "../../slices/signalConnection/actions";
-import { createStore, mockRtcManager, mockSignalEmit } from "../store.setup";
+import { ServerSocket } from "@whereby.com/media";
+import { deviceIdentified, socketConnected } from "../../slices/signalConnection";
+import { createStore, mockRtcManager, mockServerSocket, mockServices, mockSignalEmit } from "../store.setup";
 import { audioDevice, createLiveTrack, videoDevice, waitForSetDevice, waitForSwitch } from "../localMedia.setup";
 import { diff } from "deep-object-diff";
 import { PayloadAction } from "@reduxjs/toolkit";
@@ -1426,5 +1428,115 @@ describe("initial mute states", () => {
         expect(store.getState().localMedia.cameraEnabled).toBe(false);
 
         store.dispatch(doAppStop());
+    });
+});
+
+describe("local media and the app", () => {
+    const appConfig = (localMediaOptions?: { audio: boolean; video: boolean }) => ({
+        displayName: "Test",
+        externalId: null,
+        roomKey: null,
+        roomUrl: "https://example.whereby.com/test",
+        localMediaOptions,
+    });
+
+    const tracksStopped = (stream: MediaStream) =>
+        stream.getTracks().every((track) => jest.mocked(track.stop).mock.calls.length > 0);
+
+    const waitForStatus = (store: ReturnType<typeof createStore>, status: RootState["localMedia"]["status"]) =>
+        new Promise<void>((resolve) => {
+            if (store.getState().localMedia.status === status) {
+                return resolve();
+            }
+            const unsubscribe = store.subscribe(() => {
+                if (store.getState().localMedia.status === status) {
+                    unsubscribe();
+                    resolve();
+                }
+            });
+        });
+
+    it("keeps local media started before joining, and joins with it", async () => {
+        const stream = createLiveStream();
+        mockedGetUserMedia.mockResolvedValueOnce(stream);
+        mockServices.credentialsService.getCredentials.mockResolvedValue({ credentials: { uuid: "uuid" } });
+        mockServices.fetchOrganizationFromRoomUrl.mockResolvedValue({ organizationId: "org" });
+        const store = createStore({ withSignalConnection: true });
+
+        await store.dispatch(localMediaSlice.doStartLocalMedia({ audio: true, video: true }));
+
+        expect(store.getState().localMedia.status).toBe("started");
+        expect(store.getState().localMedia.stream).toBe(stream);
+
+        store.dispatch(doAppStart(appConfig()));
+        await jest.advanceTimersByTimeAsync(0);
+        // doAppStart opens a new signal connection: let it connect
+        store.dispatch(socketConnected(mockServerSocket as unknown as ServerSocket));
+        store.dispatch(deviceIdentified());
+
+        expect(store.getState().localMedia.status).toBe("started");
+        expect(tracksStopped(stream)).toBe(false);
+        expect(mockSignalEmit.mock.calls.some(([event]) => event === "join_room")).toBe(true);
+
+        store.dispatch(doAppStop());
+    });
+
+    it("keeps local media started before joining when leaving", async () => {
+        const stream = createLiveStream();
+        mockedGetUserMedia.mockResolvedValueOnce(stream);
+        const store = createStore();
+
+        await store.dispatch(localMediaSlice.doStartLocalMedia({ audio: true, video: true }));
+        store.dispatch(doAppStart(appConfig()));
+        store.dispatch(doAppStop());
+
+        expect(store.getState().localMedia.status).toBe("started");
+        expect(store.getState().localMedia.stream).toBe(stream);
+    });
+
+    it("stops local media started by joining when leaving", async () => {
+        const stream = createLiveStream();
+        mockedGetUserMedia.mockResolvedValueOnce(stream);
+        const store = createStore();
+
+        store.dispatch(doAppStart(appConfig({ audio: true, video: true })));
+        await waitForStatus(store, "started");
+        store.dispatch(doAppStop());
+
+        expect(store.getState().localMedia.status).toBe("stopped");
+        expect(tracksStopped(stream)).toBe(true);
+    });
+
+    it("stops the stream from a start by joining that is still pending when leaving", async () => {
+        const stream = createLiveStream();
+        const getUserMedia = holdGetUserMedia();
+        const store = createStore();
+
+        store.dispatch(doAppStart(appConfig({ audio: true, video: true })));
+        await getUserMedia.called;
+        store.dispatch(doAppStop());
+        getUserMedia.resolve(stream);
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(store.getState().localMedia.status).toBe("stopped");
+        expect(store.getState().localMedia.stream).toBeUndefined();
+        expect(tracksStopped(stream)).toBe(true);
+    });
+
+    it("uses a stream brought after joining without a camera or microphone, and stops it when leaving", async () => {
+        const stream = createLiveStream();
+        const store = createStore();
+
+        store.dispatch(doAppStart(appConfig({ audio: false, video: false })));
+        await waitForStatus(store, "started");
+        await store.dispatch(localMediaSlice.doStartLocalMedia(stream));
+
+        expect(store.getState().localMedia.status).toBe("started");
+        expect(store.getState().localMedia.stream).toBe(stream);
+
+        store.dispatch(doAppStop());
+
+        expect(store.getState().localMedia.status).toBe("stopped");
+        expect(tracksStopped(stream)).toBe(true);
     });
 });
