@@ -37,14 +37,14 @@
         "test:lint": "eslint src"
     },
     "devDependencies": {
-        "@rollup/plugin-url": "^8.0.2",
+        "@rollup/plugin-url": "^8.1.0",
         "@whereby.com/eslint-config": "workspace:*",
         "@whereby.com/jest-config": "workspace:*",
         "@whereby.com/prettier-config": "workspace:*",
         "@whereby.com/rollup-config": "workspace:*",
         "@whereby.com/tsconfig": "workspace:*",
         "rimraf": "^5.0.5",
-        "rollup": "^4.22.4"
+        "rollup": "^4.70.0"
     },
     "dependencies": {
         "@whereby.com/media": "workspace:*"
