@@ -16,9 +16,12 @@ declare module "@whereby.com/camera-effects" {
 
     export function getUsablePresets({
         filter,
-        opts,
+        options,
     }?: {
-        filter?: (s: string) => boolean;
+        filter?: (
+            pipeline: { canUse: (options: { allowSafari?: boolean }) => boolean },
+            options: { allowSafari?: boolean },
+        ) => boolean;
         options?: { allowSafari?: boolean };
     } = {}): string[];
     export function createEffectStream(

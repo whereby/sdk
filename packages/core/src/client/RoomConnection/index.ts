@@ -1111,48 +1111,29 @@ export class RoomConnectionClient extends BaseClient<RoomConnectionState, RoomCo
     /**
      * Replace the local stream with a new effect stream.
      * @param effectId - The ID of the effect to use.
+     * @deprecated Use `switchCameraEffect` on the LocalMedia client (`useLocalMedia` in React) instead.
      */
     public async switchCameraEffect(effectId: string): Promise<void> {
-        try {
-            await this.store.dispatch(doCameraEffectsSwitchPreset({ effectId }));
-        } catch (error) {
-            return Promise.reject(error);
-        }
-
-        return Promise.resolve();
+        await this.store.dispatch(doCameraEffectsSwitchPreset({ effectId })).unwrap();
     }
 
     /**
      * Replace the local stream with a custom image effect stream.
      * @param imageUrl - The URL of the custom image to use as the background. This needs to be a base64 encoded image or a URL accessible from the browser.
+     * @deprecated Use `switchCameraEffectCustom` on the LocalMedia client (`useLocalMedia` in React) instead.
      */
-
     public async switchCameraEffectCustom(imageUrl: string): Promise<void> {
-        try {
-            await this.store.dispatch(
-                doCameraEffectsSwitchPreset({
-                    effectId: "image-custom",
-                    backgroundUrl: imageUrl,
-                }),
-            );
-        } catch (error) {
-            return Promise.reject(error);
-        }
-
-        return Promise.resolve();
+        await this.store
+            .dispatch(doCameraEffectsSwitchPreset({ effectId: "image-custom", backgroundUrl: imageUrl }))
+            .unwrap();
     }
 
     /**
      * Remove the effect stream and revert to the original local stream.
+     * @deprecated Use `clearCameraEffect` on the LocalMedia client (`useLocalMedia` in React) instead.
      */
     public async clearCameraEffect(): Promise<void> {
-        try {
-            await this.store.dispatch(doCameraEffectsSwitchPreset({ effectId: null }));
-        } catch (error) {
-            return Promise.reject(error);
-        }
-
-        return Promise.resolve();
+        await this.store.dispatch(doCameraEffectsSwitchPreset({ effectId: null })).unwrap();
     }
 
     /**
@@ -1160,26 +1141,18 @@ export class RoomConnectionClient extends BaseClient<RoomConnectionState, RoomCo
      * denoiser is automatically reapplied if the microphone device is later
      * switched. The denoiser code is loaded on demand the first time it is
      * enabled.
+     * @deprecated Use `enableAudioDenoiser` on the LocalMedia client (`useLocalMedia` in React) instead.
      */
     public async enableAudioDenoiser(): Promise<void> {
-        try {
-            await this.store.dispatch(doAudioDenoiserEnable());
-        } catch (error) {
-            return Promise.reject(error);
-        }
-        return Promise.resolve();
+        await this.store.dispatch(doAudioDenoiserEnable()).unwrap();
     }
 
     /**
      * Disable audio noise suppression and revert to the raw microphone stream.
+     * @deprecated Use `disableAudioDenoiser` on the LocalMedia client (`useLocalMedia` in React) instead.
      */
     public async disableAudioDenoiser(): Promise<void> {
-        try {
-            await this.store.dispatch(doAudioDenoiserDisable());
-        } catch (error) {
-            return Promise.reject(error);
-        }
-        return Promise.resolve();
+        await this.store.dispatch(doAudioDenoiserDisable()).unwrap();
     }
 
     /**

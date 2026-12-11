@@ -117,6 +117,32 @@ export const selectCameraEffectsRaw = (state: RootState) => state.cameraEffects.
 export const selectCameraEffectId = (state: RootState) => state.cameraEffects.currentEffectId;
 export const selectIsCameraEffectSwitching = (state: RootState) => state.cameraEffects.isSwitching;
 export const selectIsCameraEffectPaused = (state: RootState) => state.cameraEffects.isPaused;
+export const selectCameraEffectError = (state: RootState) => state.cameraEffects.error;
+
+async function loadCameraEffectsWithPresetCheck(effectId: string, allowSafari: boolean) {
+    let mod: typeof import("@whereby.com/camera-effects");
+    try {
+        mod = await import("@whereby.com/camera-effects");
+    } catch {
+        throw new Error(
+            "Failed to load @whereby.com/camera-effects. Check your network connection and that the package is resolvable.",
+        );
+    }
+
+    const usable = mod.getUsablePresets({
+        filter: (pipeline, options) => pipeline.canUse(options),
+        options: { allowSafari },
+    });
+    if (usable.length === 0) {
+        throw new Error("Camera effects are not supported in this browser");
+    }
+    // image-custom isn't listed as a preset, but runs on the same pipeline as the others.
+    if (effectId !== "image-custom" && !usable.includes(effectId)) {
+        throw new Error(`Unknown camera effect preset: ${effectId}`);
+    }
+
+    return mod;
+}
 
 export const doCameraEffectsSwitchPreset = createAppAsyncThunk(
     "cameraEffects/switchPreset",
@@ -125,7 +151,8 @@ export const doCameraEffectsSwitchPreset = createAppAsyncThunk(
             effectId,
             setup,
             params,
-            allowSafari,
+            // Safari runs the effects only with WebGL2, which camera-effects checks when allowSafari is set.
+            allowSafari = true,
             backgroundUrl,
         }: { effectId: string | null; setup?: Setup; params?: Params; allowSafari?: boolean; backgroundUrl?: string },
         { getState, dispatch, rejectWithValue },
@@ -143,6 +170,7 @@ export const doCameraEffectsSwitchPreset = createAppAsyncThunk(
         try {
             const raw = selectCameraEffectsRaw(state);
             const localStream = selectLocalMediaStream(state);
+            const mod = effectId ? await loadCameraEffectsWithPresetCheck(effectId, allowSafari) : undefined;
 
             if (!localStream?.getVideoTracks()?.[0]) {
                 if (!effectId) {
@@ -157,7 +185,7 @@ export const doCameraEffectsSwitchPreset = createAppAsyncThunk(
             }
 
             // Disable/clear
-            if (!effectId) {
+            if (!effectId || !mod) {
                 if (raw.effectStream) {
                     await dispatch(doLocalStreamEffect({ effectStream: undefined, only: "video" }));
                 }
@@ -179,21 +207,7 @@ export const doCameraEffectsSwitchPreset = createAppAsyncThunk(
                 raw.stop?.();
             }
 
-            let mod: typeof import("@whereby.com/camera-effects");
-            try {
-                mod = await import("@whereby.com/camera-effects");
-            } catch {
-                throw new Error(
-                    "Failed to load @whereby.com/camera-effects. Check your network connection and that the package is resolvable.",
-                );
-            }
-
-            const { createEffectStream, getUsablePresets } = mod;
-            const usable = getUsablePresets({ filter: () => true, options: { allowSafari } });
-            if (!usable.includes(effectId) && effectId !== "image-custom") {
-                throw new Error(`Unknown or unsupported effect preset: ${effectId}`);
-            }
-
+            const { createEffectStream } = mod;
             const {
                 stream: effectStream,
                 stop,

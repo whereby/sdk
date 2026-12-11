@@ -1,5 +1,7 @@
+import * as audioDenoiserSlice from "../../slices/audioDenoiser";
 import * as localMediaSlice from "../../slices/localMedia";
-import { applyAudioDenoiser } from "@whereby.com/audio-denoiser";
+import { doAppStart, doAppStop } from "../../slices/app";
+import { applyAudioDenoiser, canUse } from "@whereby.com/audio-denoiser";
 import { createStore } from "../store.setup";
 import { audioDevice, createLiveTrack, videoDevice, waitForSetDevice, waitForSwitch } from "../localMedia.setup";
 import { RootState } from "../../store";
@@ -25,10 +27,16 @@ Object.defineProperty(navigator, "mediaDevices", {
 
 const mockedGetUserMedia = jest.mocked(navigator.mediaDevices.getUserMedia);
 
+const mockDenoiserStop = jest.fn();
 jest.mock("@whereby.com/audio-denoiser", () => ({
     __esModule: true,
-    applyAudioDenoiser: jest.fn(),
     canUse: jest.fn(() => true),
+    applyAudioDenoiser: jest.fn(async () => ({
+        outputStream: new MockMediaStream([new MockMediaStreamTrack("audio")]),
+        stop: mockDenoiserStop,
+        audioContext: {},
+        denoiserNode: {},
+    })),
 }));
 
 const startedLocalMedia = (overrides: Partial<RootState["localMedia"]>): RootState["localMedia"] => ({
@@ -47,6 +55,13 @@ const startedLocalMedia = (overrides: Partial<RootState["localMedia"]>): RootSta
     widescreenMode: true,
     ...overrides,
 });
+
+const storeWithMicrophone = () => {
+    const micTrack = createLiveTrack("audio", audioDevice.deviceId);
+    const stream = new MockMediaStream([micTrack]);
+    const store = createStore({ initialState: { localMedia: startedLocalMedia({ stream }) } });
+    return { store, stream, micTrack };
+};
 
 describe("reactors", () => {
     describe("device switches", () => {
@@ -131,6 +146,149 @@ describe("reactors", () => {
             expect(stopDenoiser).not.toHaveBeenCalled();
             expect(store.getState().localMedia.beforeEffectTracks?.audio).toBe(rawTrack);
             expect(stream.getAudioTracks()).toEqual([denoiserTrack]);
+        });
+    });
+});
+
+describe("audioDenoiserSlice", () => {
+    describe("reducers", () => {
+        it("clears the last error when it starts switching again", () => {
+            let state = audioDenoiserSlice.audioDenoiserSlice.reducer(
+                undefined,
+                audioDenoiserSlice.audioDenoiserError({ error: new Error("boom") }),
+            );
+            expect(state.error).toEqual(new Error("boom"));
+
+            state = audioDenoiserSlice.audioDenoiserSlice.reducer(
+                state,
+                audioDenoiserSlice.audioDenoiserSwitching({ isSwitching: true }),
+            );
+            expect(state.error).toBeUndefined();
+            expect(state.isSwitching).toBe(true);
+        });
+    });
+
+    describe("doAudioDenoiserEnable", () => {
+        it("puts the denoised track in the local stream", async () => {
+            const { store, stream, micTrack } = storeWithMicrophone();
+
+            await store.dispatch(audioDenoiserSlice.doAudioDenoiserEnable()).unwrap();
+
+            const state = store.getState();
+            expect(applyAudioDenoiser).toHaveBeenCalledWith(expect.objectContaining({ inputStream: stream }));
+            expect(audioDenoiserSlice.selectAudioDenoiserWanted(state)).toBe(true);
+            expect(audioDenoiserSlice.selectAudioDenoiserEnabled(state)).toBe(true);
+            expect(audioDenoiserSlice.selectIsAudioDenoiserSwitching(state)).toBe(false);
+            expect(stream.getAudioTracks()).toHaveLength(1);
+            expect(stream.getAudioTracks()).not.toContain(micTrack);
+            expect(state.localMedia.beforeEffectTracks?.audio).toBe(micTrack);
+        });
+
+        it("rejects at once when the browser can't run it, and turns back off", async () => {
+            jest.mocked(canUse).mockReturnValueOnce(false);
+            const { store } = storeWithMicrophone();
+
+            await expect(store.dispatch(audioDenoiserSlice.doAudioDenoiserEnable()).unwrap()).rejects.toThrow(
+                "Audio denoiser is not supported in this browser",
+            );
+
+            const state = store.getState();
+            expect(applyAudioDenoiser).not.toHaveBeenCalled();
+            expect(audioDenoiserSlice.selectAudioDenoiserWanted(state)).toBe(false);
+            expect(audioDenoiserSlice.selectIsAudioDenoiserSwitching(state)).toBe(false);
+            expect(audioDenoiserSlice.selectAudioDenoiserError(state)).toEqual(
+                new Error("Audio denoiser is not supported in this browser"),
+            );
+        });
+
+        it("rejects when the browser can't run it, even before there is a microphone", async () => {
+            jest.mocked(canUse).mockReturnValueOnce(false);
+            const store = createStore({ initialState: { localMedia: startedLocalMedia({}) } });
+
+            await expect(store.dispatch(audioDenoiserSlice.doAudioDenoiserEnable()).unwrap()).rejects.toThrow(
+                "Audio denoiser is not supported in this browser",
+            );
+            expect(audioDenoiserSlice.selectAudioDenoiserWanted(store.getState())).toBe(false);
+        });
+
+        it("rejects with the error when the denoiser fails to start", async () => {
+            const failure = new Error("AudioWorklet failed to load");
+            jest.mocked(applyAudioDenoiser).mockRejectedValueOnce(failure);
+            const { store, stream, micTrack } = storeWithMicrophone();
+
+            await expect(store.dispatch(audioDenoiserSlice.doAudioDenoiserEnable()).unwrap()).rejects.toBe(failure);
+
+            const state = store.getState();
+            expect(audioDenoiserSlice.selectAudioDenoiserWanted(state)).toBe(false);
+            expect(audioDenoiserSlice.selectAudioDenoiserError(state)).toBe(failure);
+            expect(stream.getAudioTracks()).toEqual([micTrack]);
+        });
+
+        it("stays on without a microphone, to start once there is one", async () => {
+            const store = createStore({ initialState: { localMedia: startedLocalMedia({}) } });
+
+            await store.dispatch(audioDenoiserSlice.doAudioDenoiserEnable()).unwrap();
+
+            const state = store.getState();
+            expect(applyAudioDenoiser).not.toHaveBeenCalled();
+            expect(audioDenoiserSlice.selectAudioDenoiserWanted(state)).toBe(true);
+            expect(audioDenoiserSlice.selectAudioDenoiserEnabled(state)).toBe(false);
+            expect(audioDenoiserSlice.selectIsAudioDenoiserSwitching(state)).toBe(false);
+        });
+    });
+
+    describe("doAudioDenoiserDisable", () => {
+        it("puts the microphone track back and stops the denoiser", async () => {
+            const { store, stream, micTrack } = storeWithMicrophone();
+            await store.dispatch(audioDenoiserSlice.doAudioDenoiserEnable()).unwrap();
+
+            await store.dispatch(audioDenoiserSlice.doAudioDenoiserDisable()).unwrap();
+
+            const state = store.getState();
+            expect(mockDenoiserStop).toHaveBeenCalledTimes(1);
+            expect(stream.getAudioTracks()).toEqual([micTrack]);
+            expect(audioDenoiserSlice.selectAudioDenoiserWanted(state)).toBe(false);
+            expect(audioDenoiserSlice.selectAudioDenoiserEnabled(state)).toBe(false);
+        });
+    });
+
+    describe("reactors", () => {
+        it("applies the denoiser once local media starts, when it was turned on before", async () => {
+            const store = createStore({ initialState: { localMedia: startedLocalMedia({ status: "inactive" }) } });
+            await store.dispatch(audioDenoiserSlice.doAudioDenoiserEnable()).unwrap();
+            expect(applyAudioDenoiser).not.toHaveBeenCalled();
+
+            const micTrack = createLiveTrack("audio", audioDevice.deviceId);
+            const stream = new MockMediaStream([micTrack]);
+            await store.dispatch(localMediaSlice.doStartLocalMedia(stream)).unwrap();
+            for (let i = 0; i < 10; i++) {
+                await Promise.resolve();
+            }
+
+            expect(applyAudioDenoiser).toHaveBeenCalledWith(expect.objectContaining({ inputStream: stream }));
+            expect(audioDenoiserSlice.selectAudioDenoiserEnabled(store.getState())).toBe(true);
+            expect(stream.getAudioTracks()).not.toContain(micTrack);
+        });
+
+        it("stops the denoiser when the app stops", async () => {
+            const { store } = storeWithMicrophone();
+            store.dispatch(
+                doAppStart({
+                    displayName: "Test",
+                    externalId: null,
+                    roomKey: null,
+                    roomUrl: "https://example.whereby.com/test",
+                }),
+            );
+            await store.dispatch(audioDenoiserSlice.doAudioDenoiserEnable()).unwrap();
+
+            store.dispatch(doAppStop());
+            for (let i = 0; i < 10; i++) {
+                await Promise.resolve();
+            }
+
+            expect(mockDenoiserStop).toHaveBeenCalledTimes(1);
+            expect(audioDenoiserSlice.selectAudioDenoiserWanted(store.getState())).toBe(false);
         });
     });
 });
