@@ -125,10 +125,10 @@ describe("RoomConnectionClient", () => {
             storeSubscriber();
             expect(callback).not.toHaveBeenCalled();
 
-            (mockStore.getState as jest.Mock).mockImplementation(() => ({
+            (mockStore.getState as jest.Mock).mockReturnValue({
                 ...initialState,
                 breakout: { startedAt: new Date() },
-            }));
+            });
             storeSubscriber();
             expect(callback).toHaveBeenCalledWith(expect.objectContaining({ isActive: true }));
 
