@@ -43,6 +43,8 @@ export type {
     RemoteParticipantQualityReport,
     LocalParticipantQualityReport,
     ChatMessageState as ChatMessage,
+    ChatMessageDeliveryStatus,
+    SendChatMessageResult,
     ChatFileShare,
     ChatMessageMention,
     FileUpload,

@@ -34,6 +34,7 @@ import {
     doSendChatMessage,
     doToggleAudioOnlyMode,
     doRemoveChatMessage,
+    doRetryChatMessage,
     doSendFiles,
     doDownloadFile,
     doSetLocalStickyReaction,
@@ -64,6 +65,7 @@ import {
     toggleWidescreenModeEnabled,
     toggleMicrophoneEnabled,
     AppConfig,
+    SendChatMessageResult,
     ToggleAudioOnlyModeOptions,
 } from "../../redux";
 import type { Store as AppStore } from "../../redux/store";
@@ -645,9 +647,24 @@ export class RoomConnectionClient extends BaseClient<RoomConnectionState, RoomCo
      * breakout groups instead of only the sender's group.
      * @param mentions - Optional participants mentioned in the message, identified by their participant id
      * (`clientId`). Write each one in `text` as `@displayName`, which is how Whereby's room app finds and highlights it.
+     * @returns The message's `localId`. The message shows up in `chatMessages` straight away with `deliveryStatus`
+     * `pending`, or `failed` with `deliveryError` `not_connected` when the room isn't connected.
      */
-    public sendChatMessage(text: string, parentId?: string, isBroadcast?: boolean, mentions?: ChatMessageMention[]) {
-        this.store.dispatch(doSendChatMessage({ text, parentId, isBroadcast, mentions }));
+    public sendChatMessage(
+        text: string,
+        parentId?: string,
+        isBroadcast?: boolean,
+        mentions?: ChatMessageMention[],
+    ): SendChatMessageResult {
+        return this.store.dispatch(doSendChatMessage({ text, parentId, isBroadcast, mentions }));
+    }
+
+    /**
+     * Send a failed chat message again.
+     * @param localId - The `localId` of a message whose `deliveryStatus` is `failed`.
+     */
+    public retryChatMessage(localId: string) {
+        this.store.dispatch(doRetryChatMessage({ localId }));
     }
 
     /**

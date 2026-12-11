@@ -5,6 +5,7 @@ import {
     doSignalDisconnect,
     socketConnected,
     socketDisconnected,
+    signalEvents,
 } from "../../slices/signalConnection";
 import { AppConfig, doAppStart, doAppStop } from "../../slices/app";
 import { doOrganizationFetch } from "../../slices/organization";
@@ -14,8 +15,11 @@ import { addListener } from "@reduxjs/toolkit";
 import { ServerSocket } from "@whereby.com/media";
 
 jest.mock("@whereby.com/media", () => {
+    const { isChatMessageSendError, isFileShareError } = jest.requireActual("@whereby.com/media");
     return {
         __esModule: true,
+        isChatMessageSendError,
+        isFileShareError,
         ServerSocket: jest.fn().mockImplementation(() => {
             return mockServerSocket;
         }),
@@ -23,6 +27,38 @@ jest.mock("@whereby.com/media", () => {
 });
 
 describe("signalConnectionSlice", () => {
+    describe("chat_message", () => {
+        function receiveChatMessage(payload: unknown) {
+            const store = createStore();
+            store.dispatch(doSignalConnect());
+            const [, handler] = mockServerSocket.on.mock.calls.find(([event]) => event === "chat_message");
+            const forwarded = [signalEvents.chatMessage, signalEvents.chatMessageError, signalEvents.fileSharingError];
+            const types: string[] = [];
+            store.dispatch(
+                addListener({
+                    predicate: (action) => forwarded.some((event) => event.match(action)),
+                    effect: ({ type }) => void types.push(type),
+                }),
+            );
+            handler(payload);
+            return types;
+        }
+
+        it("forwards a message as chatMessage", () => {
+            expect(receiveChatMessage({ id: "id", text: "hi" })).toEqual([signalEvents.chatMessage.type]);
+        });
+
+        it("forwards a file sharing error as fileSharingError", () => {
+            expect(receiveChatMessage({ error: "file_sharing_not_enabled" })).toEqual([
+                signalEvents.fileSharingError.type,
+            ]);
+        });
+
+        it("forwards any other error as chatMessageError, not as a message", () => {
+            expect(receiveChatMessage({ error: "too_long_text" })).toEqual([signalEvents.chatMessageError.type]);
+        });
+    });
+
     describe("actions", () => {
         it("doSignalConnect", () => {
             const store = createStore();

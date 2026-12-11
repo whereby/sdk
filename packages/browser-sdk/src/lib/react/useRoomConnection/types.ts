@@ -5,6 +5,7 @@ import {
     LocalMediaOptions,
     RoomIntegrationProps,
     RoomJoinedSuccess,
+    SendChatMessageResult,
     SendFilesOptions,
     StartBreakoutSessionOptions,
     ToggleAudioOnlyModeOptions,
@@ -46,7 +47,13 @@ export interface RoomConnectionActions {
     kickParticipant: (clientId: string) => void;
     endMeeting: (stayBehind?: boolean) => void;
     rejectWaitingParticipant: (participantId: string, response?: string) => void;
-    sendChatMessage: (text: string, parentId?: string, isBroadcast?: boolean, mentions?: ChatMessageMention[]) => void;
+    sendChatMessage: (
+        text: string,
+        parentId?: string,
+        isBroadcast?: boolean,
+        mentions?: ChatMessageMention[],
+    ) => SendChatMessageResult;
+    retryChatMessage: (localId: string) => void;
     removeChatMessage: (id: string, sig?: string | null) => void;
     sendFiles: (files: File[], options?: SendFilesOptions) => void;
     downloadFile: (file: ChatFileShare) => Promise<Blob>;

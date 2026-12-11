@@ -21,7 +21,7 @@ export type AppThunk<R = void> = (
     extra: { services: ReturnType<typeof createServices> },
 ) => R;
 
-export function createAppThunk<A = void>(thunk: (args: A) => AppThunk) {
+export function createAppThunk<A = void, R = void>(thunk: (args: A) => AppThunk<R>) {
     return thunk;
 }
 

@@ -8,7 +8,7 @@ import {
     ROOM_LOCK_CHANGED,
     CONNECTION_JOIN_STAGE_CHANGED,
 } from "../events";
-import { doAppStart, roomRejoined, Store, RootState } from "../../../redux";
+import { doAppStart, roomRejoined, signalEvents, Store, RootState } from "../../../redux";
 import { createStore, mockServices } from "../../../redux/tests/store.setup";
 
 describe("RoomConnectionClient", () => {
@@ -64,6 +64,34 @@ describe("RoomConnectionClient", () => {
             // not called after unsubscribe
             storeSubscriber();
             expect(callback).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe("sendChatMessage and retryChatMessage", () => {
+        it("returns the localId of the pending message, and retries it once it has failed", () => {
+            const store = createStore({ withSignalConnection: true, connectToRoom: true });
+            const connectedClient = new RoomConnectionClient(store);
+
+            const { localId } = connectedClient.sendChatMessage("hi");
+
+            expect(store.getState().chat.chatMessages).toEqual([
+                expect.objectContaining({ localId, text: "hi", deliveryStatus: "pending" }),
+            ]);
+
+            store.dispatch(signalEvents.chatMessageError({ error: "too_long_text" }));
+            connectedClient.retryChatMessage(localId);
+
+            expect(store.getState().chat.chatMessages).toEqual([
+                expect.objectContaining({ localId, deliveryStatus: "pending" }),
+            ]);
+        });
+
+        it("returns a localId when the room isn't connected, for a message that failed", () => {
+            const { localId } = client.sendChatMessage("hi");
+
+            expect(mockStore.getState().chat.chatMessages).toEqual([
+                expect.objectContaining({ localId, deliveryStatus: "failed", deliveryError: "not_connected" }),
+            ]);
         });
     });
 

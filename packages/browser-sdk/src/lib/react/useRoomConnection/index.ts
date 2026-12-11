@@ -96,6 +96,7 @@ export function useRoomConnection(
             client.sendChatMessage(text, parentId, isBroadcast, mentions),
         [client],
     );
+    const retryChatMessage = React.useCallback((localId: string) => client.retryChatMessage(localId), [client]);
     const removeChatMessage = React.useCallback(
         (id: string, sig?: string | null) => client.removeChatMessage(id, sig),
         [client],
@@ -259,6 +260,7 @@ export function useRoomConnection(
             endMeeting,
             rejectWaitingParticipant,
             sendChatMessage,
+            retryChatMessage,
             removeChatMessage,
             sendFiles,
             downloadFile,

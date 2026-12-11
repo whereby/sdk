@@ -208,6 +208,15 @@
     background: #fff3c4;
 }
 
+.chatDelivery {
+    color: #666;
+    font-size: 12px;
+}
+
+.chatDeliveryFailed {
+    color: #b00020;
+}
+
 .chatReplyTarget {
     display: flex;
     align-items: center;
