@@ -13,7 +13,7 @@ class MockPermissionStatus extends EventTarget {
     }
 }
 
-// The way the README tells apps to wait: read the state, then subscribe until both are known.
+// The way an app waits: read the state, then subscribe until both are known.
 const whenPermissionsKnown = (client: LocalMediaClient) =>
     new Promise<void>((resolve) => {
         const isKnown = () => {
