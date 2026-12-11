@@ -222,6 +222,38 @@ describe("learning from getUserMedia", () => {
     });
 });
 
+describe("when a device is already allowed before media starts", () => {
+    it("lists devices on the first reading", async () => {
+        mockedQuery.mockImplementation(async ({ name }: PermissionDescriptor) =>
+            name === "camera" ? new MockPermissionStatus("granted") : new MockPermissionStatus("prompt"),
+        );
+        const store = createStore();
+
+        store.dispatch(doWatchDevicePermissions());
+        await waitForState(store, (state) => state.localMedia.devices.length > 0);
+
+        expect(store.getState().localMedia.devices.map((d) => d.deviceId)).toEqual([
+            audioDevice.deviceId,
+            videoDevice.deviceId,
+        ]);
+        expect(store.getState().localMedia.status).not.toEqual("started");
+        expect(mockedGetUserMedia).not.toHaveBeenCalled();
+    });
+
+    it("doesn't list devices when none is allowed", async () => {
+        mockedQuery.mockImplementation(async () => new MockPermissionStatus("prompt"));
+        const store = createStore();
+
+        await store.dispatch(doWatchDevicePermissions()).answered;
+        for (let i = 0; i < 10; i++) {
+            await Promise.resolve();
+        }
+
+        expect(mockedEnumerateDevices).not.toHaveBeenCalled();
+        expect(store.getState().localMedia.devices).toEqual([]);
+    });
+});
+
 describe("when a device becomes allowed", () => {
     it("re-lists devices without switching to the ones it reveals", async () => {
         const store = createStore({

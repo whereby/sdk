@@ -14,7 +14,7 @@ import { doAppStart, selectAppInitialMuteStates, selectAppIsActive } from "./app
 import { debounce } from "../../utils";
 import { signalEvents } from "./signalConnection/actions";
 import { selectRoomConnectionIsRejoining, selectRoomConnectionStatus } from "./roomConnection/selectors";
-import { devicePermissionChanged, getUserMediaAttempted } from "./devicePermissions";
+import { devicePermissionChanged, devicePermissionQueried, getUserMediaAttempted } from "./devicePermissions";
 
 export type LocalMediaOptions = {
     audio: boolean;
@@ -1018,12 +1018,14 @@ startAppListening({
     },
 });
 
-// When the browser reports a device became allowed, for example in its site settings, re-list so its devices get ids
-// and labels. getUserMedia grants are re-listed by doStartLocalMedia and doSwitchLocalStream. Not through
-// doUpdateDeviceList: the devices a grant reveals look newly added, and before joining those get switched to.
+// When the browser reports a device is allowed, re-list so its devices get ids and labels: on the first reading, so a
+// site allowed on an earlier visit has its devices before media starts (only Chrome lists them before getUserMedia),
+// and when it becomes allowed, for example in the site settings. getUserMedia grants are re-listed by
+// doStartLocalMedia and doSwitchLocalStream. Not through doUpdateDeviceList: the devices a grant reveals look newly
+// added, and before joining those get switched to.
 startAppListening({
     predicate: (action, currentState, previousState) =>
-        devicePermissionChanged.match(action) &&
+        (devicePermissionQueried.match(action) || devicePermissionChanged.match(action)) &&
         currentState.devicePermissions[action.payload.kind] === "granted" &&
         previousState.devicePermissions[action.payload.kind] !== "granted",
     effect: async (_action, { dispatch }) => {

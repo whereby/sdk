@@ -121,9 +121,10 @@ whether the browser lets the page use each device:
 
 The values can change at any time, also during a call: when the user changes
 the site's permissions in the browser, and when starting media, turning on the
-camera or switching devices is allowed or refused. When a device becomes
-allowed, the device list is read again, so its devices get their ids and
-labels.
+camera or switching devices is allowed or refused. When a device is allowed,
+the device list is read again, so its devices get their ids and labels. In
+Chrome, a site the user allowed on an earlier visit has its devices listed
+before media starts, so you can show a device picker first.
 
 What a browser can tell varies:
 
