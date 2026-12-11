@@ -1,5 +1,13 @@
 # @whereby.com/assistant-sdk
 
+## 1.2.175
+
+### Patch Changes
+
+- Updated dependencies [5e064db]
+- Updated dependencies [c1fec19]
+  - @whereby.com/core@1.37.0
+
 ## 1.2.174
 
 ### Patch Changes
