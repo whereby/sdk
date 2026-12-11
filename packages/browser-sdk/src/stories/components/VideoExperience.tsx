@@ -905,7 +905,6 @@ export default function VideoExperience({
                         {chatMessages.length > 0 && <h3>Chat messages</h3>}
                         {chatMessages.map((m) => {
                             const parent = m.parentId ? chatMessages.find((cM) => cM.id === m.parentId) : undefined;
-                            // A pending or failed message has no server id yet, so it can't be removed or replied to.
                             const isDelivered = !m.deliveryStatus || m.deliveryStatus === "sent";
 
                             return (

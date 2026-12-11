@@ -18,7 +18,7 @@ function renderUseRoomConnection(options: UseRoomConnectionOptions, clientState:
         initialize: jest.fn(),
         joinRoom: jest.fn(() => new Promise(() => undefined)),
         leaveRoom: jest.fn(),
-        sendChatMessage: jest.fn(() => "local-id"),
+        sendChatMessage: jest.fn(() => ({ localId: "local-id" })),
         retryChatMessage: jest.fn(),
     };
     const client = { getRoomConnection: () => roomConnection } as unknown as WherebyClient;
@@ -72,7 +72,7 @@ describe("useRoomConnection", () => {
         it("returns the localId from sendChatMessage and retries by it", () => {
             const { result, roomConnection } = renderUseRoomConnection({});
 
-            expect(result.current.actions.sendChatMessage("hi")).toEqual("local-id");
+            expect(result.current.actions.sendChatMessage("hi")).toEqual({ localId: "local-id" });
 
             result.current.actions.retryChatMessage("local-id");
 
