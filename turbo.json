@@ -26,8 +26,14 @@
             "env": ["STORYBOOK_ROOM", "STORYBOOK_ROOM_HOST_ROOMKEY"]
         },
         "test:lint": {},
+        "test:typescript": {
+            "dependsOn": ["^build"]
+        },
+        "test:unit": {
+            "dependsOn": ["^build"]
+        },
         "test:attw": {
-            "dependsOn": ["build", "^build"],
+            "dependsOn": ["build"],
             "inputs": [
                 "$TURBO_DEFAULT$",
                 "!src/**/*.spec.ts",
@@ -44,7 +50,7 @@
             ]
         },
         "test": {
-            "dependsOn": ["test:lint", "test:attw"]
+            "dependsOn": ["test:lint", "test:typescript", "test:unit", "test:attw"]
         },
         "test:e2e": {
             "dependsOn": ["^build"],

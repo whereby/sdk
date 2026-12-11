@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
-const typescript = require("rollup-plugin-typescript2");
+const esbuild = require("@whereby.com/rollup-config/esbuild");
 const commonjs = require("@rollup/plugin-commonjs");
 const replace = require("@rollup/plugin-replace");
 const nodeResolve = require("@rollup/plugin-node-resolve");
@@ -142,7 +142,7 @@ const plugins = [
         extensions: [".mjs", ".js", ".ts", ".json", ".node"],
     }),
     commonjs(),
-    typescript(tsOptions),
+    esbuild(tsOptions),
     replace(createReplaceValues()),
 ];
 
@@ -219,26 +219,14 @@ module.exports = [
         ],
     },
 
-    // Type definitions - ESM
+    // The .d.ts, .d.mts and .d.cts files are identical, so each entry is built once and written three times.
     {
         input: "src/index.ts",
-        output: [{ file: "dist/index.d.mts", format: "esm" }],
-        external,
-        plugins: [dts(dtsOptions)],
-    },
-
-    // Type definitions - ES
-    {
-        input: "src/index.ts",
-        output: [{ file: "dist/index.d.ts", format: "es" }],
-        external,
-        plugins: [dts(dtsOptions)],
-    },
-
-    // Type definitions - CJS
-    {
-        input: "src/index.ts",
-        output: [{ file: "dist/index.d.cts", format: "cjs" }],
+        output: [
+            { file: "dist/index.d.ts", format: "es" },
+            { file: "dist/index.d.mts", format: "esm" },
+            { file: "dist/index.d.cts", format: "cjs" },
+        ],
         external,
         plugins: [dts(dtsOptions)],
     },
