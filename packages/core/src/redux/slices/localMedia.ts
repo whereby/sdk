@@ -5,14 +5,16 @@ import {
     getUpdatedDevices,
     getTrackDeviceIds,
     replaceTracksInStream,
+    type GetUserMediaAttempt,
 } from "@whereby.com/media";
 import { createAppAsyncThunk, createAppThunk } from "../thunk";
-import { RootState } from "../store";
+import { AppDispatch, RootState } from "../store";
 import { createReactor, startAppListening } from "../listenerMiddleware";
 import { doAppStart, doAppStop, selectAppInitialMuteStates, selectAppIsActive } from "./app";
 import { debounce } from "../../utils";
 import { signalEvents } from "./signalConnection/actions";
 import { selectRoomConnectionIsRejoining, selectRoomConnectionStatus } from "./roomConnection/selectors";
+import { devicePermissionChanged, devicePermissionQueried, getUserMediaAttempted } from "./devicePermissions";
 
 export type LocalMediaOptions = {
     audio: boolean;
@@ -379,6 +381,24 @@ export const {
     localStreamMetadataUpdated,
 } = localMediaSlice.actions;
 
+// Every getUserMedia answer says something about permission, which is how it's known on Safari (see devicePermissions).
+async function learnPermissions<T extends { attempts: GetUserMediaAttempt[] }>(
+    dispatch: AppDispatch,
+    request: Promise<T>,
+): Promise<T> {
+    try {
+        const result = await request;
+        dispatch(getUserMediaAttempted({ attempts: result.attempts }));
+        return result;
+    } catch (error) {
+        const attempts = (error as { attempts?: GetUserMediaAttempt[] } | undefined)?.attempts;
+        if (attempts) {
+            dispatch(getUserMediaAttempted({ attempts }));
+        }
+        throw error;
+    }
+}
+
 export const doToggleCamera = createAppAsyncThunk(
     "localMedia/doToggleCamera",
     async (_, { getState, dispatch, rejectWithValue }) => {
@@ -574,14 +594,17 @@ export const doSwitchLocalStream = createAppAsyncThunk(
         const before = snapshotTracks(replaceStream);
 
         try {
-            const { replacedTracks } = await getStream(
-                {
-                    ...constraintsOptions,
-                    audioId: audioId === undefined ? false : audioId,
-                    videoId: videoId === undefined ? false : videoId,
-                    type: "exact",
-                },
-                { replaceStream },
+            const { replacedTracks } = await learnPermissions(
+                dispatch,
+                getStream(
+                    {
+                        ...constraintsOptions,
+                        audioId: audioId === undefined ? false : audioId,
+                        videoId: videoId === undefined ? false : videoId,
+                        type: "exact",
+                    },
+                    { replaceStream },
+                ),
             );
 
             const isAudioEnabled = selectIsMicrophoneEnabled(getState());
@@ -658,11 +681,14 @@ export const doStartLocalMedia = createAppAsyncThunk(
 
             const constraintsOptions = selectLocalMediaConstraintsOptions(state);
 
-            const { stream } = await getInitialStream({
-                options: constraintsOptions.options,
-                audioId: payload.audio ? null : false,
-                videoId: payload.video ? null : false,
-            });
+            const { stream } = await learnPermissions(
+                dispatch,
+                getInitialStream({
+                    options: constraintsOptions.options,
+                    audioId: payload.audio ? null : false,
+                    videoId: payload.video ? null : false,
+                }),
+            );
 
             // Before permission the device list has no ids or labels
             await dispatch(doUpdateDeviceList());
@@ -1031,6 +1057,32 @@ startAppListening({
         // Since all SDK users are pushed to the main room when the breakout is ended, we mute all microphones
         if (payload.initiatedBy?.active === false) {
             dispatch(toggleMicrophoneEnabled({ enabled: false }));
+        }
+    },
+});
+
+// When the browser reports a device is allowed, re-list so its devices get ids and labels: on the first reading, so a
+// site allowed on an earlier visit has its devices before media starts (only Chrome lists them before getUserMedia),
+// and when it becomes allowed, for example in the site settings. getUserMedia grants are re-listed by
+// doStartLocalMedia and doSwitchLocalStream. Not through doUpdateDeviceList: the devices a grant reveals look newly
+// added, and before joining those get switched to.
+startAppListening({
+    predicate: (action, currentState, previousState) =>
+        (devicePermissionQueried.match(action) || devicePermissionChanged.match(action)) &&
+        currentState.devicePermissions[action.payload.kind] === "granted" &&
+        previousState.devicePermissions[action.payload.kind] !== "granted",
+    effect: async (_action, { dispatch }) => {
+        if (typeof navigator === "undefined" || typeof navigator.mediaDevices?.enumerateDevices !== "function") {
+            return;
+        }
+
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            if (Array.isArray(devices)) {
+                dispatch(localMediaSlice.actions.setDevices({ devices }));
+            }
+        } catch {
+            // Keep the list we have. The next devicechange re-lists.
         }
     },
 });

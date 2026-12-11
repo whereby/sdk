@@ -18,6 +18,7 @@ import {
     selectMicrophoneDevices,
     selectSpeakerDevices,
 } from "../../redux";
+import { selectCameraPermission, selectMicrophonePermission } from "../../redux/slices/devicePermissions";
 import { LocalMediaState } from "./types";
 
 export const selectLocalMediaState = createSelector(
@@ -36,6 +37,8 @@ export const selectLocalMediaState = createSelector(
     selectMicrophoneDevices,
     selectSpeakerDevices,
     selectLocalMediaStartError,
+    selectCameraPermission,
+    selectMicrophonePermission,
     // not in the state, only so subscribers hear about tracks changed in the same stream
     selectIsToggleCamera,
     selectLocalMediaIsSwitchingStream,
@@ -55,10 +58,13 @@ export const selectLocalMediaState = createSelector(
         microphoneDevices,
         speakerDevices,
         startError,
+        cameraPermission,
+        microphonePermission,
     ) => {
         const state: LocalMediaState = {
             cameraDeviceError,
             cameraDevices,
+            cameraPermission,
             currentCameraDeviceId,
             currentMicrophoneDeviceId,
             currentSpeakerDeviceId,
@@ -70,6 +76,7 @@ export const selectLocalMediaState = createSelector(
             localStream,
             microphoneDeviceError,
             microphoneDevices,
+            microphonePermission,
             speakerDevices,
             startError,
         };
