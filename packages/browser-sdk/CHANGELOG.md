@@ -1,5 +1,17 @@
 # @whereby.com/browser-sdk
 
+## 3.45.0
+
+### Minor Changes
+
+- caf57ba: `useLocalMedia` state has `cameraPermission` and `microphonePermission`. Export the `DevicePermissionState` type.
+
+### Patch Changes
+
+- Updated dependencies [5e064db]
+- Updated dependencies [c1fec19]
+  - @whereby.com/core@1.37.0
+
 ## 3.44.2
 
 ### Patch Changes
