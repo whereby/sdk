@@ -41,20 +41,17 @@ export function createAppAuthorizedThunk<A = void>(
     });
 }
 
-export function createRoomConnectedThunk<A = void, R = void>(thunk: (args: A) => AppThunk<R>) {
-    return createAppThunk(
-        (payload: A): AppThunk<R | false> =>
-            (dispatch, getState, extra) => {
-                const connectionStatus = getState().roomConnection.status;
+export function createRoomConnectedThunk<A = void>(thunk: (args: A) => AppThunk) {
+    return createAppThunk((payload: A) => (dispatch, getState, extra) => {
+        const connectionStatus = getState().roomConnection.status;
 
-                if (connectionStatus !== "connected") {
-                    console.warn("Action cannot be performed outside of a connected room");
-                    return false;
-                }
+        if (connectionStatus !== "connected") {
+            console.warn("Action cannot be performed outside of a connected room");
+            return false;
+        }
 
-                return thunk(payload)(dispatch, getState, extra);
-            },
-    );
+        return thunk(payload)(dispatch, getState, extra);
+    });
 }
 
 export function createAsyncRoomConnectedThunk<ReturnType, ArgType = undefined>(

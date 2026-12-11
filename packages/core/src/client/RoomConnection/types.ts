@@ -34,6 +34,7 @@ export type {
 } from "@whereby.com/media";
 export type {
     ChatMessageDeliveryStatus,
+    SendChatMessageResult,
     CallQualityLevel,
     CPUQualityLevel,
     RemoteParticipantQualityReport,

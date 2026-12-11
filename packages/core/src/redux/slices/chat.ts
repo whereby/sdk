@@ -1,12 +1,14 @@
-import { createSelector, createSlice, PayloadAction } from "@reduxjs/toolkit";
+import { createSelector, createSlice, isAnyOf, PayloadAction } from "@reduxjs/toolkit";
 import { v4 as uuidv4 } from "uuid";
 import { ChatFileShare, ChatMessageMention, ChatMessage as SignalChatMessage } from "@whereby.com/media";
 import { RootState } from "../store";
-import { createRoomConnectedThunk } from "../thunk";
+import { createAppThunk, createRoomConnectedThunk } from "../thunk";
+import { startAppListening } from "../listenerMiddleware";
 import { signalEvents } from "./signalConnection/actions";
 import { selectSignalConnectionRaw } from "./signalConnection";
 import { selectBreakoutCurrentId } from "./breakout";
 import { selectSelfId } from "./localParticipant/selectors";
+import { selectRoomConnectionStatus } from "./roomConnection/selectors";
 
 export type ChatMessageDeliveryStatus = "pending" | "sent" | "failed";
 
@@ -23,6 +25,9 @@ export type ChatMessage = Pick<
 
 export const CHAT_MESSAGE_DELIVERY_TIMEOUT_MS = 10_000;
 export const CHAT_MESSAGE_DELIVERY_TIMEOUT_ERROR = "timeout";
+export const CHAT_MESSAGE_NOT_CONNECTED_ERROR = "not_connected";
+
+export type SendChatMessageResult = { localId: string };
 
 function isAwaitingEcho(message: ChatMessage) {
     return (
@@ -96,19 +101,13 @@ export const chatSlice = createSlice({
                 delete message.breakoutGroup;
             }
         },
-        chatMessageDeliveryTimedOut(state, action: PayloadAction<{ localId: string }>) {
-            return {
-                ...state,
-                chatMessages: state.chatMessages.map((m) =>
-                    m.localId === action.payload.localId && m.deliveryStatus === "pending"
-                        ? {
-                              ...m,
-                              deliveryStatus: "failed" as const,
-                              deliveryError: CHAT_MESSAGE_DELIVERY_TIMEOUT_ERROR,
-                          }
-                        : m,
-                ),
-            };
+        chatMessageFailed(state, action: PayloadAction<{ localId: string; error: string }>) {
+            const message = state.chatMessages.find((m) => m.localId === action.payload.localId);
+            if (!message || message.deliveryStatus === "sent") {
+                return;
+            }
+            message.deliveryStatus = "failed";
+            message.deliveryError = action.payload.error;
         },
     },
     extraReducers(builder) {
@@ -128,9 +127,8 @@ export const chatSlice = createSlice({
                 ...(mentions.length > 0 && { mentions }),
             };
 
-            // Only the author's copy of a message carries `sig`, and the server gives it a new id, so the
-            // echo of a message sent from here is found by its content. The server answers a socket's
-            // messages in the order they were sent, so the oldest match is the right one.
+            // The server gives the author's copy (the only one with `sig`) a new id and answers in send order,
+            // so the oldest message with the same content is the one it confirms.
             const sent = action.payload.sig
                 ? state.chatMessages.find((m) => isAwaitingEcho(m) && isEchoOf(m, action.payload))
                 : undefined;
@@ -150,8 +148,6 @@ export const chatSlice = createSlice({
             };
         });
         builder.addCase(signalEvents.chatMessageError, (state, action) => {
-            // The error doesn't say which message it refuses. The server answers in order, so it's the
-            // oldest message still waiting for its answer.
             const failed = state.chatMessages.find((m) => m.deliveryStatus === "pending");
             if (!failed) {
                 return state;
@@ -182,20 +178,7 @@ export const chatSlice = createSlice({
 /**
  * Action creators
  */
-export const { chatMessageSent, chatMessageRetried, chatMessageDeliveryTimedOut } = chatSlice.actions;
-
-const deliveryTimers = new Map<string, ReturnType<typeof setTimeout>>();
-
-function startDeliveryTimer(localId: string, onTimeout: () => void) {
-    clearTimeout(deliveryTimers.get(localId));
-    deliveryTimers.set(
-        localId,
-        setTimeout(() => {
-            deliveryTimers.delete(localId);
-            onTimeout();
-        }, CHAT_MESSAGE_DELIVERY_TIMEOUT_MS),
-    );
-}
+export const { chatMessageSent, chatMessageRetried, chatMessageFailed } = chatSlice.actions;
 
 type SendChatMessagePayload = {
     text: string;
@@ -216,15 +199,15 @@ function emitChatMessage(
         ...(message.parentId && { parentId: message.parentId }),
         ...(breakoutCurrentId && { breakoutGroup: breakoutCurrentId }),
         ...(message.broadcast && { broadcast: true }),
-        ...(message.mentions && message.mentions.length > 0 && { mentions: message.mentions }),
+        ...(!!message.mentions?.length && { mentions: message.mentions }),
     });
 
     return breakoutCurrentId;
 }
 
-export const doSendChatMessage = createRoomConnectedThunk(
+export const doSendChatMessage = createAppThunk(
     (payload: SendChatMessagePayload) =>
-        (dispatch, getState): string => {
+        (dispatch, getState): SendChatMessageResult => {
             if (payload.mentions && !payload.mentions.every(isChatMessageMention)) {
                 throw new TypeError("Each chat message mention needs a clientId and a displayName string");
             }
@@ -244,36 +227,47 @@ export const doSendChatMessage = createRoomConnectedThunk(
                 ...(mentions.length > 0 && { mentions }),
             };
 
-            const breakoutGroup = emitChatMessage(state, message);
-            // Like the server, which leaves breakoutGroup off broadcasts.
-            dispatch(chatMessageSent({ ...message, ...(breakoutGroup && !message.broadcast && { breakoutGroup }) }));
-            startDeliveryTimer(localId, () => dispatch(chatMessageDeliveryTimedOut({ localId })));
-
-            return localId;
-        },
-);
-
-export const doRetryChatMessage = createRoomConnectedThunk(
-    ({ localId }: { localId: string }) =>
-        (dispatch, getState) => {
-            const state = getState();
-            const message = selectChatMessages(state).find((m) => m.localId === localId);
-
-            if (!message || message.deliveryStatus !== "failed") {
-                throw new Error(`No failed chat message with localId ${localId}`);
+            if (selectRoomConnectionStatus(state) !== "connected") {
+                dispatch(
+                    chatMessageSent({
+                        ...message,
+                        deliveryStatus: "failed",
+                        deliveryError: CHAT_MESSAGE_NOT_CONNECTED_ERROR,
+                    }),
+                );
+                return { localId };
             }
 
             const breakoutGroup = emitChatMessage(state, message);
-            dispatch(
-                chatMessageRetried({
-                    localId,
-                    timestamp: new Date().toISOString(),
-                    ...(breakoutGroup && !message.broadcast && { breakoutGroup }),
-                }),
-            );
-            startDeliveryTimer(localId, () => dispatch(chatMessageDeliveryTimedOut({ localId })));
+            // Like the server, which leaves breakoutGroup off broadcasts.
+            dispatch(chatMessageSent({ ...message, ...(breakoutGroup && !message.broadcast && { breakoutGroup }) }));
+
+            return { localId };
         },
 );
+
+export const doRetryChatMessage = createAppThunk(({ localId }: { localId: string }) => (dispatch, getState) => {
+    const state = getState();
+    const message = selectChatMessages(state).find((m) => m.localId === localId);
+
+    if (!message || message.deliveryStatus !== "failed") {
+        throw new Error(`No failed chat message with localId ${localId}`);
+    }
+
+    if (selectRoomConnectionStatus(state) !== "connected") {
+        dispatch(chatMessageFailed({ localId, error: CHAT_MESSAGE_NOT_CONNECTED_ERROR }));
+        return;
+    }
+
+    const breakoutGroup = emitChatMessage(state, message);
+    dispatch(
+        chatMessageRetried({
+            localId,
+            timestamp: new Date().toISOString(),
+            ...(breakoutGroup && !message.broadcast && { breakoutGroup }),
+        }),
+    );
+});
 
 export const doRemoveChatMessage = createRoomConnectedThunk(
     ({ id, sig }: Pick<SignalChatMessage, "id" | "sig">) =>
@@ -300,3 +294,35 @@ export const selectChatMessagesWithMentionState = createSelector(selectChatMessa
         mentionsLocalParticipant: !!selfId && !!message.mentions?.some((mention) => mention.clientId === selfId),
     })),
 );
+
+/**
+ * Reactors
+ */
+
+startAppListening({
+    matcher: isAnyOf(chatMessageSent, chatMessageRetried),
+    effect: async (
+        action: ReturnType<typeof chatMessageSent | typeof chatMessageRetried>,
+        { condition, dispatch, getState },
+    ) => {
+        const { localId } = action.payload;
+        const isPending = (state: RootState) =>
+            selectChatMessages(state).find((m) => m.localId === localId)?.deliveryStatus === "pending";
+
+        if (!localId || !isPending(getState())) {
+            return;
+        }
+
+        // Not condition's own timeout, which leaves its timer running after the message is answered.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timedOut = new Promise<false>((resolve) => {
+            timer = setTimeout(() => resolve(false), CHAT_MESSAGE_DELIVERY_TIMEOUT_MS);
+        });
+        const answered = await Promise.race([condition((_, state) => !isPending(state)), timedOut]);
+        clearTimeout(timer);
+
+        if (!answered) {
+            dispatch(chatMessageFailed({ localId, error: CHAT_MESSAGE_DELIVERY_TIMEOUT_ERROR }));
+        }
+    },
+});

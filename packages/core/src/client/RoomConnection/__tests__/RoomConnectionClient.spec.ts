@@ -72,24 +72,26 @@ describe("RoomConnectionClient", () => {
             const store = createStore({ withSignalConnection: true, connectToRoom: true });
             const connectedClient = new RoomConnectionClient(store);
 
-            const localId = connectedClient.sendChatMessage("hi");
+            const { localId } = connectedClient.sendChatMessage("hi");
 
             expect(store.getState().chat.chatMessages).toEqual([
                 expect.objectContaining({ localId, text: "hi", deliveryStatus: "pending" }),
             ]);
 
             store.dispatch(signalEvents.chatMessageError({ error: "too_long_text" }));
-            connectedClient.retryChatMessage(localId as string);
+            connectedClient.retryChatMessage(localId);
 
             expect(store.getState().chat.chatMessages).toEqual([
                 expect.objectContaining({ localId, deliveryStatus: "pending" }),
             ]);
         });
 
-        it("returns undefined when the room isn't connected", () => {
-            jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        it("returns a localId when the room isn't connected, for a message that failed", () => {
+            const { localId } = client.sendChatMessage("hi");
 
-            expect(client.sendChatMessage("hi")).toBeUndefined();
+            expect(mockStore.getState().chat.chatMessages).toEqual([
+                expect.objectContaining({ localId, deliveryStatus: "failed", deliveryError: "not_connected" }),
+            ]);
         });
     });
 

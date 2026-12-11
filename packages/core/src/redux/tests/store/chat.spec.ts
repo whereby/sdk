@@ -6,7 +6,7 @@ import {
     doRetryChatMessage,
     selectChatMessages,
 } from "../../slices/chat";
-import { signalEvents } from "../../slices/signalConnection/actions";
+import { createSignalDisconnectEvent, signalEvents } from "../../slices/signalConnection/actions";
 import { selectSelfId } from "../../slices/localParticipant/selectors";
 
 type Store = ReturnType<typeof createStore>;
@@ -79,9 +79,9 @@ describe("actions", () => {
         it("adds the message as pending straight away and returns its localId", () => {
             const store = createStore({ withSignalConnection: true, connectToRoom: true });
 
-            const localId = store.dispatch(doSendChatMessage({ text: "hi", parentId: "parent-id" }));
+            const { localId } = store.dispatch(doSendChatMessage({ text: "hi", parentId: "parent-id" }));
 
-            expect(typeof localId).toBe("string");
+            expect(localId).toEqual(expect.any(String));
             expect(selectChatMessages(store.getState())).toEqual([
                 {
                     id: localId,
@@ -98,7 +98,7 @@ describe("actions", () => {
 
         it("marks the message sent when the server's echo arrives, without a duplicate", () => {
             const store = createStore({ withSignalConnection: true, connectToRoom: true });
-            const localId = store.dispatch(doSendChatMessage({ text: "hi" }));
+            const { localId } = store.dispatch(doSendChatMessage({ text: "hi" }));
 
             store.dispatch(echo(store, "hi"));
 
@@ -129,8 +129,8 @@ describe("actions", () => {
 
         it("matches echoes of identical messages in the order they were sent", () => {
             const store = createStore({ withSignalConnection: true, connectToRoom: true });
-            const first = store.dispatch(doSendChatMessage({ text: "hi" }));
-            const second = store.dispatch(doSendChatMessage({ text: "hi" }));
+            const { localId: first } = store.dispatch(doSendChatMessage({ text: "hi" }));
+            const { localId: second } = store.dispatch(doSendChatMessage({ text: "hi" }));
 
             store.dispatch(echo(store, "hi", { id: "server-1" }));
 
@@ -155,34 +155,36 @@ describe("actions", () => {
             ]);
         });
 
-        it("marks the message failed with timeout when no answer comes", () => {
+        it("marks the message failed with timeout when no answer comes", async () => {
             const store = createStore({ withSignalConnection: true, connectToRoom: true });
             store.dispatch(doSendChatMessage({ text: "hi" }));
 
-            jest.advanceTimersByTime(CHAT_MESSAGE_DELIVERY_TIMEOUT_MS - 1);
+            await jest.advanceTimersByTimeAsync(CHAT_MESSAGE_DELIVERY_TIMEOUT_MS - 1);
             expect(selectChatMessages(store.getState())[0].deliveryStatus).toBe("pending");
 
-            jest.advanceTimersByTime(1);
+            await jest.advanceTimersByTimeAsync(1);
             expect(selectChatMessages(store.getState())[0]).toMatchObject({
                 deliveryStatus: "failed",
                 deliveryError: "timeout",
             });
         });
 
-        it("doesn't time out a message that was sent", () => {
+        it("stops waiting for a timeout once the message is sent", async () => {
             const store = createStore({ withSignalConnection: true, connectToRoom: true });
+            const timersBefore = jest.getTimerCount();
             store.dispatch(doSendChatMessage({ text: "hi" }));
             store.dispatch(echo(store, "hi"));
+            await jest.advanceTimersByTimeAsync(0);
 
-            jest.advanceTimersByTime(CHAT_MESSAGE_DELIVERY_TIMEOUT_MS);
+            expect(jest.getTimerCount()).toBe(timersBefore);
 
             expect(selectChatMessages(store.getState())[0].deliveryStatus).toBe("sent");
         });
 
-        it("marks a timed-out message sent if its echo arrives late", () => {
+        it("marks a timed-out message sent if its echo arrives late", async () => {
             const store = createStore({ withSignalConnection: true, connectToRoom: true });
             store.dispatch(doSendChatMessage({ text: "hi" }));
-            jest.advanceTimersByTime(CHAT_MESSAGE_DELIVERY_TIMEOUT_MS);
+            await jest.advanceTimersByTimeAsync(CHAT_MESSAGE_DELIVERY_TIMEOUT_MS);
 
             store.dispatch(echo(store, "hi"));
 
@@ -194,9 +196,9 @@ describe("actions", () => {
 
         it("retries a failed message: sends it again and marks it pending", () => {
             const store = createStore({ withSignalConnection: true, connectToRoom: true });
-            const localId = store.dispatch(
+            const { localId } = store.dispatch(
                 doSendChatMessage({ text: "hi", parentId: "parent-id", isBroadcast: true }),
-            ) as string;
+            );
             store.dispatch(signalEvents.chatMessageError({ error: "rate_limit_exceeded" }));
             mockSignalEmit.mockClear();
 
@@ -218,20 +220,51 @@ describe("actions", () => {
             ]);
         });
 
-        it("restarts the timeout on retry", () => {
+        it("restarts the timeout on retry", async () => {
             const store = createStore({ withSignalConnection: true, connectToRoom: true });
-            const localId = store.dispatch(doSendChatMessage({ text: "hi" })) as string;
-            jest.advanceTimersByTime(CHAT_MESSAGE_DELIVERY_TIMEOUT_MS);
+            const { localId } = store.dispatch(doSendChatMessage({ text: "hi" }));
+            await jest.advanceTimersByTimeAsync(CHAT_MESSAGE_DELIVERY_TIMEOUT_MS);
 
             store.dispatch(doRetryChatMessage({ localId }));
-            jest.advanceTimersByTime(CHAT_MESSAGE_DELIVERY_TIMEOUT_MS - 1);
+            await jest.advanceTimersByTimeAsync(CHAT_MESSAGE_DELIVERY_TIMEOUT_MS - 1);
 
             expect(selectChatMessages(store.getState())[0].deliveryStatus).toBe("pending");
+
+            await jest.advanceTimersByTimeAsync(1);
+
+            expect(selectChatMessages(store.getState())[0].deliveryStatus).toBe("failed");
+        });
+
+        it("adds the message as failed with not_connected, without sending it, when the room isn't connected", () => {
+            const store = createStore({ withSignalConnection: true });
+
+            const { localId } = store.dispatch(doSendChatMessage({ text: "hi" }));
+
+            expect(mockSignalEmit).not.toHaveBeenCalled();
+            expect(selectChatMessages(store.getState())).toEqual([
+                expect.objectContaining({ localId, deliveryStatus: "failed", deliveryError: "not_connected" }),
+            ]);
+        });
+
+        it("keeps a message failed with not_connected when it's retried while the room isn't connected", async () => {
+            const store = createStore({ withSignalConnection: true, connectToRoom: true });
+            const { localId } = store.dispatch(doSendChatMessage({ text: "hi" }));
+            await jest.advanceTimersByTimeAsync(CHAT_MESSAGE_DELIVERY_TIMEOUT_MS);
+            store.dispatch(signalEvents.disconnect(createSignalDisconnectEvent("transport close")));
+            mockSignalEmit.mockClear();
+
+            store.dispatch(doRetryChatMessage({ localId }));
+
+            expect(mockSignalEmit).not.toHaveBeenCalled();
+            expect(selectChatMessages(store.getState())[0]).toMatchObject({
+                deliveryStatus: "failed",
+                deliveryError: "not_connected",
+            });
         });
 
         it("throws when retrying a message that hasn't failed", () => {
             const store = createStore({ withSignalConnection: true, connectToRoom: true });
-            const localId = store.dispatch(doSendChatMessage({ text: "hi" })) as string;
+            const { localId } = store.dispatch(doSendChatMessage({ text: "hi" }));
             mockSignalEmit.mockClear();
 
             expect(() => store.dispatch(doRetryChatMessage({ localId }))).toThrow(
