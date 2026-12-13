@@ -10,8 +10,8 @@ it. A test file only runs if it's under the package's `src/` and named `*.spec.t
 | media | 24 suites, 556 tests | RTC managers, stats, utils |
 | browser-sdk | 12 suites, 120 tests | hooks, Grid layout, embed element |
 | assistant-sdk | 2 suites, 56 tests | Assistant, AudioMixer |
-| react-native-sdk | none (`jest --passWithNoTests`) | its `test` script runs `tsc` too |
-| camera-effects, audio-denoiser | none, and no `test` script | |
+| react-native-sdk | none (`jest --passWithNoTests`) | |
+| camera-effects, audio-denoiser | none, and no `test:unit` script | |
 
 ## Running
 
@@ -19,7 +19,8 @@ it. A test file only runs if it's under the package's `src/` and named `*.spec.t
   `@whereby.com/media` to `../core/dist/legacy-esm.js` and `../media/dist/legacy-esm.js`. Without a build, core's
   tests fail with `Could not locate module @whereby.com/media`. Run `pnpm build` once, and again after changing a
   package that the one you test depends on.
-- `pnpm turbo test --filter=<pkg>` builds what the package needs and then runs its lint and unit tests.
+- `pnpm turbo test --filter=<pkg>` builds what the package needs and then runs its lint, type check, unit tests and
+  attw.
 - One file: `pnpm --filter @whereby.com/core test:unit src/redux/tests/store/spotlights.spec.ts`. Add
   `-t "<name>"` to filter by test name. Paths are relative to the package.
 - core, browser-sdk and assistant-sdk run Jest in ESM mode (`node --experimental-vm-modules ...jest.js`). Run them

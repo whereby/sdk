@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
-const typescript = require("rollup-plugin-typescript2");
+const esbuild = require("@whereby.com/rollup-config/esbuild");
 const commonjs = require("@rollup/plugin-commonjs");
 const replace = require("@rollup/plugin-replace");
 const nodeResolve = require("@rollup/plugin-node-resolve");
@@ -91,7 +91,6 @@ const copyAssetsToCdn = () => ({
 
 const tsOptions = {
     tsconfig: "tsconfig.build.json",
-    filter: (id) => !id.includes("rollup-plugin-worker-loader"),
 };
 
 const dtsOptions = { ...tsOptions, compilerOptions: { removeComments: false } };
@@ -157,6 +156,12 @@ const externalizeAssets = () => ({
     },
 });
 
+// rollup-plugin-web-worker-loader shares state between the main build and the worker builds it starts. Processor.ts is
+// bundled both on the main thread and inside the ProcessorProxy worker, and if both load the nested timer worker at
+// once, one gets the plain module instead of the worker ("default" is not exported). Loading one module at a time
+// avoids that.
+const maxParallelFileOps = 1;
+
 const plugins = [
     ...(IS_DEV ? [handleUrlImports(), wasmPlugin, tflitePlugin, imageAssetPlugin] : [externalizeAssets()]),
     nodeResolve({
@@ -165,7 +170,7 @@ const plugins = [
         extensions: [".mjs", ".js", ".ts", ".json", ".node"],
     }),
     commonjs(),
-    typescript(tsOptions),
+    esbuild({ ...tsOptions, exclude: [/node_modules/, /rollup-plugin-worker-loader/] }),
     webWorkerLoader({
         extensions: ["js", "ts"],
         inline: true,
@@ -188,6 +193,7 @@ module.exports = [
         ],
         plugins,
         external,
+        maxParallelFileOps,
     },
 
     // Legacy ESM build
@@ -203,6 +209,7 @@ module.exports = [
         ],
         plugins,
         external,
+        maxParallelFileOps,
     },
 
     // CommonJS build
@@ -218,6 +225,7 @@ module.exports = [
         ],
         plugins,
         external,
+        maxParallelFileOps,
     },
 
     // CDN Assets - Copy assets to CDN
@@ -247,26 +255,14 @@ module.exports = [
         ],
     },
 
-    // Type definitions - ESM
+    // The .d.ts, .d.mts and .d.cts files are identical, so each entry is built once and written three times.
     {
         input: "src/index.ts",
-        output: [{ file: "dist/index.d.mts", format: "esm" }],
-        external,
-        plugins: [dts(dtsOptions)],
-    },
-
-    // Type definitions - ES
-    {
-        input: "src/index.ts",
-        output: [{ file: "dist/index.d.ts", format: "es" }],
-        external,
-        plugins: [dts(dtsOptions)],
-    },
-
-    // Type definitions - CJS
-    {
-        input: "src/index.ts",
-        output: [{ file: "dist/index.d.cts", format: "cjs" }],
+        output: [
+            { file: "dist/index.d.ts", format: "es" },
+            { file: "dist/index.d.mts", format: "esm" },
+            { file: "dist/index.d.cts", format: "cjs" },
+        ],
         external,
         plugins: [dts(dtsOptions)],
     },

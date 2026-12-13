@@ -55,13 +55,13 @@ Run from the repo root. `<pkg>` is the package name, e.g. `@whereby.com/core`.
 
 | Task | Command |
 | --- | --- |
-| Build everything (about 90 s cold, cached after) | `pnpm build` |
+| Build everything (about 45 s cold, cached after) | `pnpm build` |
 | Build one package and what it depends on | `pnpm turbo build --filter=<pkg>` |
-| Everything CI runs (lint, attw, unit tests) | `pnpm format:check && pnpm test` |
+| Everything CI runs (build, lint, type check, unit tests, attw) | `pnpm format:check && pnpm test` |
 | Format the repo | `pnpm format` |
-| Lint and unit tests for one package (builds deps first) | `pnpm turbo test --filter=<pkg>` |
+| Lint, type check, unit tests and attw for one package (builds deps first) | `pnpm turbo test --filter=<pkg>` |
 | Lint / format one file | `pnpm --filter <pkg> exec eslint <path>` / `pnpm exec prettier --write <path>` |
-| Typecheck one package | `pnpm --filter <pkg> exec tsc --noEmit` |
+| Typecheck one package | `pnpm --filter <pkg> test:typescript` |
 | One test file | `pnpm --filter @whereby.com/core test:unit src/redux/tests/store/spotlights.spec.ts` |
 | Tests matching a name | `pnpm --filter <pkg> test:unit <path> -t "<name>"` |
 | Package types check (are-the-types-wrong) | `pnpm test:attw` |
@@ -77,7 +77,7 @@ Before handing off, run what the PR check runs:
 
 ```sh
 pnpm format:check   # prettier over the repo
-pnpm test           # turbo: build, test:lint, test:attw, test (lint + jest) in every package
+pnpm test           # turbo: build, test:lint, test:typescript, test:unit, test:attw in every package
 ```
 
 It passes on `main` today, in about 20 s once `pnpm build` has filled the Turbo cache. Jest prints `console.error`
@@ -89,7 +89,8 @@ output from some existing tests. That doesn't fail the run.
   except `console.warn`/`console.error`. browser-sdk adds `eslint-plugin-storybook`.
 - Prettier (`tooling/prettier`: 4 spaces, 120 columns) is checked in CI (`pnpm format:check`, before `pnpm test`).
   Run `pnpm format` or `prettier --write` on files you change. `.prettierignore` skips JSON, Markdown, CSS and HTML.
-- TypeScript is `strict`. Type errors fail `pnpm build` (rollup-plugin-typescript2) and ts-jest.
+- TypeScript is `strict`. Type errors fail `pnpm test` (`test:typescript`, `tsc --noEmit` per package) and ts-jest,
+  not `pnpm build`: the Rollup builds only transpile.
 - Comment only what the code can't say: why something non-obvious is done, a workaround and what it's for, a
   constraint from outside (a browser bug, the backend, the wire protocol). Don't restate the code, or repeat AGENTS.md
   or the docs in `docs/agents/`; point to them if needed. On public API (hooks, client methods, exported types), a
@@ -115,7 +116,7 @@ output from some existing tests. That doesn't fail the run.
 - Tests in browser-sdk, core and assistant-sdk resolve `@whereby.com/core` and `@whereby.com/media` to
   `dist/legacy-esm.js`. After changing core or media, rebuild them (`pnpm turbo build --filter=<pkg>`) or dependents
   test against the old code.
-- camera-effects and audio-denoiser have no unit tests: their `test` only lints `src`.
+- camera-effects and audio-denoiser have no unit tests, only `test:lint` and `test:typescript`.
 - media and camera-effects are also used by Whereby's room web app. Keep their APIs backwards compatible.
 - Storybook 9 with React 19 mounts every story twice. A story that calls `joinRoom()` in an effect can join twice and
   end up with signalling but no video. Guard the effect (check the root element `isConnected`) before joining.

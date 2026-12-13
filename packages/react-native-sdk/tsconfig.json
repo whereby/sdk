@@ -8,5 +8,6 @@
         "lib": ["ESNext"],
         "module": "ESNext",
         "moduleResolution": "Bundler"
-    }
+    },
+    "exclude": ["node_modules", "dist", "lib"]
 }
