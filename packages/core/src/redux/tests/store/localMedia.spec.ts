@@ -13,6 +13,7 @@ import MockMediaStreamTrack from "../../../__mocks__/MediaStreamTrack";
 import mockMediaDevices from "../../../__mocks__/mediaDevices";
 import { RootState } from "../../store";
 import { randomString } from "../../../__mocks__/appMocks";
+import { rtcStats } from "@whereby.com/media";
 
 Object.defineProperty(window, "MediaStream", {
     writable: true,
@@ -610,6 +611,34 @@ describe("actions", () => {
 
             expect(mockedGetUserMedia).toHaveBeenCalledTimes(1);
             expect(mockedGetUserMedia).toHaveBeenCalledWith({ video: expect.any(Object) });
+        });
+
+        it.each([
+            ["HD mode", "video-mode"],
+            ["low data mode", "low-data"],
+            ["widescreen mode", "video-mode"],
+        ])("should send the %s change as the cause of the switch", async (name, cause) => {
+            const modeChange = videoModeChanges.find(([modeName]) => modeName === name)![1];
+            const sendEvent = jest.spyOn(rtcStats, "sendEvent").mockImplementation(() => undefined);
+            const stream = new MockMediaStream([
+                createLiveTrack("audio", audioDevice.deviceId),
+                createLiveTrack("video", videoDevice.deviceId),
+            ]);
+            const store = createStore({
+                initialState: startedLocalMedia({ stream, devices: [audioDevice, videoDevice] }),
+            });
+            mockedGetUserMedia.mockResolvedValueOnce(
+                new MockMediaStream([createLiveTrack("video", videoDevice.deviceId)]),
+            );
+
+            store.dispatch(modeChange());
+            await waitForSwitch(store);
+
+            expect(sendEvent).toHaveBeenCalledWith("localStreamSwitched", {
+                ok: true,
+                cause,
+                _time: expect.any(Number),
+            });
         });
 
         it("should drop the camera when it's turned off during a video mode switch", async () => {

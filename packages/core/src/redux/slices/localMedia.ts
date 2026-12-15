@@ -419,7 +419,10 @@ export const doToggleCamera = createAppAsyncThunk(
                 } else {
                     // We dont have video track, get new one
                     await dispatch(
-                        doSwitchLocalStream({ videoId: selectCurrentCameraDeviceId(state) ?? null }),
+                        doSwitchLocalStream({
+                            videoId: selectCurrentCameraDeviceId(state) ?? null,
+                            cause: "cam-resume",
+                        }),
                     ).unwrap();
                 }
             } else {
@@ -456,7 +459,7 @@ const doToggleMicrophone = createAppAsyncThunk("localMedia/doToggleMicrophone", 
         enabled &&
         (microphoneTrack?.readyState !== "live" || microphoneDeviceId !== selectCurrentMicrophoneDeviceId(state))
     ) {
-        dispatch(doSwitchLocalStream({ audioId: selectCurrentMicrophoneDeviceId(state) ?? null }));
+        dispatch(doSwitchLocalStream({ audioId: selectCurrentMicrophoneDeviceId(state) ?? null, cause: "mic-resume" }));
         return;
     }
     if (!audioTrack) {
@@ -563,7 +566,13 @@ export const doUpdateDeviceList = createAppAsyncThunk(
             }
 
             if (autoSwitchAudioId !== undefined || autoSwitchVideoId !== undefined) {
-                dispatch(doSwitchLocalStream({ audioId: autoSwitchAudioId, videoId: autoSwitchVideoId }));
+                dispatch(
+                    doSwitchLocalStream({
+                        audioId: autoSwitchAudioId,
+                        videoId: autoSwitchVideoId,
+                        cause: "device-change",
+                    }),
+                );
             }
 
             return { devices: newDevices };
@@ -573,12 +582,21 @@ export const doUpdateDeviceList = createAppAsyncThunk(
     },
 );
 
+/** Why the local stream was switched, sent to rtcstats as `localStreamSwitched`. */
+export type LocalStreamSwitchCause =
+    | "user-switch"
+    | "device-change"
+    | "cam-resume"
+    | "mic-resume"
+    | "low-data"
+    | "video-mode";
+
 // undefined leaves a kind alone and null asks for the default device. Once core/redux is no longer public API,
 // take getStream's ids instead (false leaves a kind alone, undefined is the default) and drop the `?? null` in callers.
 export const doSwitchLocalStream = createAppAsyncThunk(
     "localMedia/doSwitchLocalStream",
     async (
-        { audioId, videoId }: { audioId?: string | null; videoId?: string | null },
+        { audioId, videoId }: { audioId?: string | null; videoId?: string | null; cause?: LocalStreamSwitchCause },
         { getState, dispatch, rejectWithValue },
     ) => {
         const state = getState();
@@ -946,8 +964,15 @@ startAppListening({
 
         return hasLowDataModeChanged || hasHDModeChanged || hasWidescreenModeChanged;
     },
-    effect: (_action, { dispatch, getState }) => {
-        dispatch(doSwitchLocalStream({ videoId: selectCurrentCameraDeviceId(getState()) ?? null }));
+    effect: (_action, { dispatch, getState, getOriginalState }) => {
+        const lowDataModeChanged =
+            selectIsLowDataModeEnabled(getState()) !== selectIsLowDataModeEnabled(getOriginalState());
+        dispatch(
+            doSwitchLocalStream({
+                videoId: selectCurrentCameraDeviceId(getState()) ?? null,
+                cause: lowDataModeChanged ? "low-data" : "video-mode",
+            }),
+        );
     },
 });
 
