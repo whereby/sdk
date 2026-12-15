@@ -94,6 +94,7 @@ export function createStore({ initialState, withSignalConnection, withRtcManager
             status: "connected",
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             socket: mockServerSocket as any,
+            lastDisconnectReason: "",
             ...initialState.signalConnection,
         };
     }

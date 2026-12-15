@@ -15,6 +15,7 @@ import { doEnableAudio, doEnableVideo, setDisplayName } from "./localParticipant
 import { selectLocalParticipantDisplayName, selectSelfId } from "./localParticipant/selectors";
 import { selectAuthorizationRoleName } from "./authorization";
 import {
+    selectSignalLastDisconnectReason,
     selectSignalStatus,
     socketConnected,
     socketConnecting,
@@ -144,8 +145,13 @@ export const rtcAnalyticsCustomEvents: { [key: string]: RtcAnalyticsCustomEvent 
     signalConnectionStatus: createRtcAnalyticsCustomEvent({
         actions: [socketConnecting, socketConnected, socketDisconnected, socketReconnecting, signalEvents.disconnect],
         rtcEventName: "signalConnectionStatus",
-        getValue: (state: RootState) => selectSignalStatus(state),
-        getOutput: (value) => ({ status: value }),
+        getValue: (state: RootState) => {
+            const status = selectSignalStatus(state);
+            return status === "connected"
+                ? { status }
+                : { status, lastDisconnectReason: selectSignalLastDisconnectReason(state) };
+        },
+        getOutput: (value) => value,
     }),
     recording: createRtcAnalyticsCustomEvent({
         actions: [signalEvents.newClient, signalEvents.cloudRecordingStopped],

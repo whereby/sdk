@@ -177,6 +177,7 @@ export interface SignalConnectionState {
     isIdentifyingDevice: boolean;
     status: "ready" | "connecting" | "connected" | "disconnected" | "reconnecting"; // the state of the underlying socket.io connection
     socket: ServerSocket | null;
+    lastDisconnectReason: string;
 }
 
 export const signalConnectionSliceInitialState: SignalConnectionState = {
@@ -184,6 +185,7 @@ export const signalConnectionSliceInitialState: SignalConnectionState = {
     isIdentifyingDevice: false,
     status: "ready",
     socket: null,
+    lastDisconnectReason: "",
 };
 
 export const signalConnectionSlice = createSlice({
@@ -232,11 +234,12 @@ export const signalConnectionSlice = createSlice({
         },
     },
     extraReducers: (builder) => {
-        builder.addCase(signalEvents.disconnect, (state) => {
+        builder.addCase(signalEvents.disconnect, (state, action) => {
             return {
                 ...state,
                 deviceIdentified: false,
                 status: "disconnected",
+                lastDisconnectReason: action.payload.reason ?? "",
             };
         });
     },
@@ -335,6 +338,7 @@ export const selectSignalIsIdentifyingDevice = (state: RootState) => state.signa
 export const selectSignalConnectionDeviceIdentified = (state: RootState) => state.signalConnection.deviceIdentified;
 export const selectSignalStatus = (state: RootState) => state.signalConnection.status;
 export const selectSignalConnectionSocket = (state: RootState) => state.signalConnection.socket;
+export const selectSignalLastDisconnectReason = (state: RootState) => state.signalConnection.lastDisconnectReason;
 
 /**
  * Reactors

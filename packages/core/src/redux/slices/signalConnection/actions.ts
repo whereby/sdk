@@ -46,6 +46,8 @@ import {
 export interface SignalDisconnectEvent {
     /** Whether the signal socket will try to reconnect on its own. */
     willReconnect: boolean;
+    /** The reason socket.io gives, e.g. "ping timeout". */
+    reason?: string;
 }
 
 // socket.io doesn't retry after these disconnect reasons. It reconnects on its own after any other reason.
@@ -58,6 +60,7 @@ const NON_RECONNECTING_DISCONNECT_REASONS = ["io server disconnect", "io client 
 export function createSignalDisconnectEvent(reason?: string): SignalDisconnectEvent {
     return {
         willReconnect: !!reason && !NON_RECONNECTING_DISCONNECT_REASONS.includes(reason),
+        reason,
     };
 }
 
