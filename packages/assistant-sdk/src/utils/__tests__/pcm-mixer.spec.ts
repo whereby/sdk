@@ -2,7 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import wrtc from "@roamhq/wrtc";
-import { createPcmMixer, FRAME_SAMPLES, MAX_QUEUED_FRAMES, mixFrames, resampleTo48kHz } from "../pcm-mixer";
+import { createPcmMixer, FRAME_SAMPLES, mixFrames, resampleTo48kHz } from "../pcm-mixer";
 
 type AudioData = {
     samples: Int16Array;
@@ -134,20 +134,21 @@ describe("createPcmMixer", () => {
         expect(output()).toEqual([0, 0]);
     });
 
-    it("should drop the oldest audio when a slot's queue is full", () => {
+    it("should play all queued audio in order, however much there is", () => {
         mixer.start(source);
         mixer.attachTrack(0, track);
-        for (let i = 1; i <= MAX_QUEUED_FRAMES + 5; i++) send(mockSinks[0], frame(i));
-        jest.advanceTimersByTime(10);
+        const values = Array.from({ length: 500 }, (_, i) => i + 1);
+        values.forEach((value) => send(mockSinks[0], frame(value)));
+        jest.advanceTimersByTime(5000);
 
-        expect(output()).toEqual([6]);
+        expect(output()).toEqual(values);
     });
 
     describe("when the event loop has been blocked", () => {
         // Moves the clock without running timers, until the next tick
         const block = (ms: number) => {
-            const now = process.hrtime.bigint();
-            jest.spyOn(process.hrtime, "bigint").mockReturnValue(now + BigInt(ms * 1e6));
+            const clock = process.hrtime.bigint.bind(process.hrtime);
+            jest.spyOn(process.hrtime, "bigint").mockImplementation(() => clock() + BigInt(ms * 1e6));
             jest.advanceTimersToNextTimer();
         };
 
@@ -165,6 +166,17 @@ describe("createPcmMixer", () => {
             block(60_000);
 
             expect(onData).toHaveBeenCalledTimes(1);
+        });
+
+        it("should not lose queued audio when it skips ahead", () => {
+            mixer.start(source);
+            mixer.attachTrack(0, track);
+            const values = Array.from({ length: 50 }, (_, i) => i + 1);
+            values.forEach((value) => send(mockSinks[0], frame(value)));
+            block(60_000);
+            jest.advanceTimersByTime(490);
+
+            expect(output()).toEqual(values);
         });
     });
 

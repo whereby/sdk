@@ -9,9 +9,9 @@ export const FRAME_SAMPLES = 480;
 const FRAME_MS = (FRAME_SAMPLES / SAMPLE_RATE_IN_HZ) * 1000;
 // Shorter than a frame, since timers fire late
 const TICK_MS = 5;
-// Bounds the delay that a blocked event loop or clock drift can add: older queued audio is dropped, and the mixer
-// skips ahead instead of catching up when it's further behind than this.
-export const MAX_QUEUED_FRAMES = 20;
+// When the output is further behind than this, it skips ahead instead of catching up in one large burst. Queued input
+// is never dropped, so this can add delay but doesn't lose audio.
+const MAX_CATCH_UP_MS = 200;
 
 type Slot = { frames: Int16Array[]; remainder: Int16Array };
 type DebugWriters = { slots: WavWriter[]; mixed: WavWriter };
@@ -72,10 +72,6 @@ export function createPcmMixer({ debug = false }: { debug?: boolean } = {}) {
             slot.frames.push(pending.subarray(offset, offset + FRAME_SAMPLES));
         }
         slot.remainder = pending.subarray(offset);
-
-        if (slot.frames.length > MAX_QUEUED_FRAMES) {
-            slot.frames.splice(0, slot.frames.length - MAX_QUEUED_FRAMES);
-        }
     }
 
     function mixNextFrame(): Int16Array {
@@ -104,7 +100,7 @@ export function createPcmMixer({ debug = false }: { debug?: boolean } = {}) {
         let nextDueMs = nowMs() + FRAME_MS;
         interval = setInterval(() => {
             const now = nowMs();
-            if (now - nextDueMs > MAX_QUEUED_FRAMES * FRAME_MS) nextDueMs = now;
+            if (now - nextDueMs > MAX_CATCH_UP_MS) nextDueMs = now;
 
             for (; now >= nextDueMs; nextDueMs += FRAME_MS) {
                 rtcAudioSource.onData({ samples: mixNextFrame(), sampleRate: SAMPLE_RATE_IN_HZ });
