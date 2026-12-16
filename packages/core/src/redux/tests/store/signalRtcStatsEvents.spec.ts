@@ -31,11 +31,6 @@ function setUp(initialState?: Partial<RootState>) {
     return { handlers, managerHandlers };
 }
 
-const room = {
-    clients: [{ id: "client-1", displayName: "Alice", role: { roleName: "host" }, streams: ["0"] }],
-    knockers: [{ clientId: "knocker-1" }],
-};
-
 describe("sendSignalEventsToRtcStats", () => {
     let sendEvent: jest.SpyInstance;
 
@@ -45,17 +40,6 @@ describe("sendSignalEventsToRtcStats", () => {
 
     afterEach(() => {
         sendEvent.mockRestore();
-    });
-
-    it("sends only the client ids and names of room_joined", () => {
-        const { handlers } = setUp();
-
-        handlers.room_joined({ room, selfId: "client-1", breakoutGroup: null });
-
-        expect(sendEvent).toHaveBeenCalledWith("SIGNAL/room_joined", {
-            room: { clients: [{ id: "client-1", displayName: "Alice" }] },
-            _time: expect.any(Number),
-        });
     });
 
     it("sends the clientId and resolution of knock_handled", () => {

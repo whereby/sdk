@@ -25,6 +25,10 @@ const SOCKET_EVENTS = [
     "spotlight_order_swapped",
     "room_session_ended",
     "breakout_group_joined",
+    "audio_enabled",
+    "video_enabled",
+    "screenshare_started",
+    "screenshare_stopped",
 ] as const;
 
 type SignalEventName = (typeof SOCKET_EVENTS)[number] | "reconnect";
@@ -43,6 +47,9 @@ interface SignalEventPayload {
     target?: Spotlight;
     roomSessionId?: string;
     group?: string;
+    isAudioEnabled?: boolean;
+    isVideoEnabled?: boolean;
+    hasAudioTrack?: boolean;
 }
 
 interface SignalRtcStatsEvent {
@@ -53,22 +60,44 @@ interface SignalRtcStatsEvent {
     reasonId?: KickReason;
     resolution?: string;
     client?: Pick<SignalClient, "id" | "displayName">;
-    room?: { clients: Pick<SignalClient, "id" | "displayName">[] };
+    room?: {
+        clients: Pick<
+            SignalClient,
+            "id" | "displayName" | "isAudioEnabled" | "isVideoEnabled" | "isScreenshareAudioEnabled" | "streams"
+        >[];
+    };
     streamId?: string;
     requestedByClientId?: string;
     source?: Spotlight;
     target?: Spotlight;
     roomSessionId?: string;
     group?: string | null;
+    isAudioEnabled?: boolean;
+    isVideoEnabled?: boolean;
+    hasAudioTrack?: boolean;
     _time: number;
 }
 
 const REDACTED = "[[redacted]]";
 
 function toRtcStatsEvent(eventName: SignalEventName, payload: unknown, hideDisplayNames: boolean): SignalRtcStatsEvent {
-    const toClient = ({ id, displayName }: SignalClient): Pick<SignalClient, "id" | "displayName"> => ({
+    const toClient = ({
+        id,
+        displayName,
+        isAudioEnabled,
+        isVideoEnabled,
+        isScreenshareAudioEnabled,
+        streams,
+    }: SignalClient): Pick<
+        SignalClient,
+        "id" | "displayName" | "isAudioEnabled" | "isVideoEnabled" | "isScreenshareAudioEnabled" | "streams"
+    > => ({
         id,
         displayName: hideDisplayNames ? REDACTED : displayName,
+        isAudioEnabled,
+        isVideoEnabled,
+        isScreenshareAudioEnabled,
+        streams,
     });
     const toSpotlight = ({ clientId, streamId }: Spotlight): Spotlight => ({ clientId, streamId });
     const event: Omit<SignalRtcStatsEvent, "_time"> = {};
@@ -94,6 +123,9 @@ function toRtcStatsEvent(eventName: SignalEventName, payload: unknown, hideDispl
     if (p.source) event.source = toSpotlight(p.source);
     if (p.target) event.target = toSpotlight(p.target);
     if (p.roomSessionId) event.roomSessionId = p.roomSessionId;
+    if ("isAudioEnabled" in p) event.isAudioEnabled = p.isAudioEnabled;
+    if ("isVideoEnabled" in p) event.isVideoEnabled = p.isVideoEnabled;
+    if ("hasAudioTrack" in p) event.hasAudioTrack = p.hasAudioTrack;
     // no group is the main room
     if (eventName === "breakout_group_joined") event.group = p.group || null;
 
