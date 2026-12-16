@@ -22,9 +22,6 @@ or
 pnpm add @whereby.com/assistant-sdk
 ```
 
-[!IMPORTANT]
-Assistants require [FFmpeg](https://ffmpeg.org/download.html) to be installed and available in your system `PATH` if you want to use combined audio streams.
-
 ## Usage
 
 In order to use assistants, you must first create an assistant in your Whereby dashboard. This will give you an API key which you can then pass into your Assistant to allow it to join rooms. See here for more details - [Assistants Documentation](https://docs.whereby.com/reference/assistant-sdk-reference)
@@ -61,7 +58,7 @@ main();
 
 ### Combined Audio
 
-Assistants can output a single `MediaStream` that mixes all participant audio. Ideal for transcription, audio only recording or passing to realtime AI services. **_FFmpeg is required for this feature._**
+Assistants can output a single `MediaStream` that mixes all participant audio. Ideal for transcription, audio only recording or passing to realtime AI services.
 
 ### In-room Actions
 

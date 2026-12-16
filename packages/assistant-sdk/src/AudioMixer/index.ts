@@ -1,31 +1,25 @@
-import type { ChildProcessWithoutNullStreams } from "child_process";
-import Stream from "stream";
 import { EventEmitter } from "events";
 import { RemoteParticipantState, ScreenshareState } from "@whereby.com/core";
-import { AudioSink } from "../utils/AudioEndpoints";
-import { MIXER_SLOTS, createFfmpegMixer } from "../utils/ffmpeg-helpers";
+import { MIXER_SLOTS, createPcmMixer } from "../utils/pcm-mixer";
 
 import wrtc from "@roamhq/wrtc";
 
 type MixableType = "screenshare" | "participant";
 type SlotBinding = {
-    sink: AudioSink;
-    writer: Stream.Writable;
     stop: () => void;
     trackId: string;
     type: MixableType;
 };
 
-// Debug: set to true to enable debug output (and write audio to .wav files)
-const DEBUG_MIXER_OUTPUT = process.env.DEBUG_MIXER_OUTPUT ?? false;
+// Debug: set to also write the audio of each slot (pre<slot>.wav) and the mix (mixed.wav) to the working directory
+const DEBUG_MIXER_OUTPUT = Boolean(process.env.DEBUG_MIXER_OUTPUT);
 
 export class AudioMixer extends EventEmitter {
-    private ffmpegProcess: ChildProcessWithoutNullStreams | null = null;
     private combinedAudioStream: MediaStream | null = null;
     private rtcAudioSource: wrtc.nonstandard.RTCAudioSource | null = null;
     private mixableSlots = new Map<number, string>();
     private activeSlots: Record<number, SlotBinding | undefined> = {};
-    private mixer = createFfmpegMixer();
+    private mixer = createPcmMixer({ debug: DEBUG_MIXER_OUTPUT });
 
     constructor() {
         super();
@@ -94,8 +88,8 @@ export class AudioMixer extends EventEmitter {
             this.activeSlots[slot] = undefined;
         }
 
-        const { sink, writer, stop } = this.mixer.writeAudioDataToFFmpeg(this.ffmpegProcess!, slot, audioTrack);
-        this.activeSlots[slot] = { sink, writer, stop, trackId: audioTrack.id, type };
+        const stop = this.mixer.attachTrack(slot, audioTrack);
+        this.activeSlots[slot] = { stop, trackId: audioTrack.id, type };
 
         audioTrack.addEventListener?.("ended", () => this.detachMixable(mixableId));
     }
@@ -115,7 +109,7 @@ export class AudioMixer extends EventEmitter {
         }
 
         // Clear any queued audio data for this slot to prevent stale audio
-        this.mixer.clearSlotQueue(slot);
+        this.mixer.clearSlot(slot);
         this.mixableSlots.set(slot, "");
     }
 
@@ -134,11 +128,7 @@ export class AudioMixer extends EventEmitter {
         }
 
         if (!this.rtcAudioSource) this.setupMediaStream();
-        if (!this.ffmpegProcess && this.rtcAudioSource) {
-            this.ffmpegProcess = DEBUG_MIXER_OUTPUT
-                ? this.mixer.spawnFFmpegProcessDebug(this.rtcAudioSource)
-                : this.mixer.spawnFFmpegProcess(this.rtcAudioSource);
-        }
+        if (this.rtcAudioSource) this.mixer.start(this.rtcAudioSource);
 
         for (const p of participants) this.attachMixableIfNeeded({ ...p, type: "participant" });
     }
@@ -161,11 +151,7 @@ export class AudioMixer extends EventEmitter {
         }
 
         if (!this.rtcAudioSource) this.setupMediaStream();
-        if (!this.ffmpegProcess && this.rtcAudioSource) {
-            this.ffmpegProcess = DEBUG_MIXER_OUTPUT
-                ? this.mixer.spawnFFmpegProcessDebug(this.rtcAudioSource)
-                : this.mixer.spawnFFmpegProcess(this.rtcAudioSource);
-        }
+        if (this.rtcAudioSource) this.mixer.start(this.rtcAudioSource);
 
         const mixables = screensharesWithAudio.map(({ id, stream, hasAudioTrack }) => ({
             id,
@@ -185,10 +171,7 @@ export class AudioMixer extends EventEmitter {
             }
         }
         this.combinedAudioStream?.getTracks().forEach((track) => track.stop());
-        if (this.ffmpegProcess) {
-            this.mixer.stopFFmpegProcess(this.ffmpegProcess);
-            this.ffmpegProcess = null;
-        }
+        this.mixer.stop();
         this.mixableSlots = new Map(Array.from({ length: MIXER_SLOTS }, (_, i) => [i, ""]));
         this.activeSlots = {};
         // The media stream is recreated lazily if the mixer is used again
