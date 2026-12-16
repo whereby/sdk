@@ -12,7 +12,7 @@ import { stopScreenshare } from "../../slices/localScreenshare";
 import { transcribingRequestStarted } from "../../slices/liveTranscription";
 import { recordingRequestStarted } from "../../slices/cloudRecording";
 import MockMediaStream from "../../../__mocks__/MediaStream";
-import { doSetDevice, initialLocalMediaState } from "../../slices/localMedia";
+import { doSetDevice, doSwitchLocalStream, initialLocalMediaState } from "../../slices/localMedia";
 import { audioDenoiserApplied, audioDenoiserCleared } from "../../slices/audioDenoiser";
 import { cameraEffectsCleared, cameraEffectsPaused, cameraEffectsUpdated } from "../../slices/cameraEffects";
 
@@ -275,6 +275,54 @@ describe("middleware", () => {
                     tracks: [{ id: "other-camera-track", kind: "video", label: "Other camera" }],
                 }),
             );
+        });
+    });
+
+    describe("localStreamSwitched", () => {
+        const switched = { replacedTracks: [], beforeEffectTracks: undefined, changedTracks: [] };
+        let sendEvent: jest.SpyInstance;
+        beforeEach(() => {
+            sendEvent = jest.spyOn(rtcStats, "sendEvent").mockImplementation(() => undefined);
+        });
+
+        it.each([
+            [{ videoId: "camera-id", cause: "cam-resume" as const }, "cam-resume"],
+            [{ videoId: "camera-id" }, "user-switch"],
+        ])("sends ok and the cause when the local stream is switched with %o", (arg, cause) => {
+            const store = createStore();
+
+            store.dispatch(doSwitchLocalStream.fulfilled(switched, "request-id", arg));
+
+            expect(sendEvent).toHaveBeenCalledWith("localStreamSwitched", {
+                ok: true,
+                cause,
+                _time: expect.any(Number),
+            });
+        });
+
+        it("sends ok false when switching fails", () => {
+            const store = createStore();
+
+            store.dispatch(
+                doSwitchLocalStream.rejected(new Error("NotReadableError"), "request-id", {
+                    audioId: "mic-id",
+                    cause: "mic-resume",
+                }),
+            );
+
+            expect(sendEvent).toHaveBeenCalledWith("localStreamSwitched", {
+                ok: false,
+                cause: "mic-resume",
+                _time: expect.any(Number),
+            });
+        });
+
+        it("doesn't send localStreamSwitched when there's no stream to switch", () => {
+            const store = createStore();
+
+            store.dispatch(doSwitchLocalStream.fulfilled(undefined, "request-id", { videoId: "camera-id" }));
+
+            expect(sendEvent).not.toHaveBeenCalledWith("localStreamSwitched", expect.anything());
         });
     });
 
