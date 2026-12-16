@@ -81,11 +81,6 @@ jobs:
         steps:
             - uses: actions/checkout@v7
 
-            # brew takes about 45 s, so it runs while the rest of the job sets up. "Wait for FFmpeg" collects it.
-            - name: Start FFmpeg install
-              run: |
-                  (brew install ffmpeg > "$RUNNER_TEMP/ffmpeg.log" 2>&1; echo $? > "$RUNNER_TEMP/ffmpeg.exit.tmp"; mv "$RUNNER_TEMP/ffmpeg.exit.tmp" "$RUNNER_TEMP/ffmpeg.exit") &
-
             - name: Setup pnpm
               uses: pnpm/action-setup@v6
 
@@ -119,12 +114,6 @@ jobs:
             - name: Install Playwright Browsers
               if: steps.playwright-cache.outputs.cache-hit != 'true'
               run: pnpm --filter sample-app exec playwright install
-
-            - name: Wait for FFmpeg
-              run: |
-                  while [ ! -f "$RUNNER_TEMP/ffmpeg.exit" ]; do sleep 2; done
-                  cat "$RUNNER_TEMP/ffmpeg.log"
-                  exit "$(cat "$RUNNER_TEMP/ffmpeg.exit")"
 
             - name: Run Playwright tests
               run: pnpm --filter sample-app exec playwright test --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --reporter=blob

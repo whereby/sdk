@@ -9,7 +9,7 @@ it. A test file only runs if it's under the package's `src/` and named `*.spec.t
 | core | 65 suites, 834 tests | slices, thunks, clients, API clients |
 | media | 24 suites, 556 tests | RTC managers, stats, utils |
 | browser-sdk | 12 suites, 120 tests | hooks, Grid layout, embed element |
-| assistant-sdk | 2 suites, 56 tests | Assistant, AudioMixer |
+| assistant-sdk | 3 suites, 73 tests | Assistant, AudioMixer, PCM mixing |
 | react-native-sdk | none (`jest --passWithNoTests`) | its `test` script runs `tsc` too |
 | camera-effects, audio-denoiser | none, and no `test` script | |
 
