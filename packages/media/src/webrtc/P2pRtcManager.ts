@@ -109,7 +109,7 @@ export default class P2pRtcManager implements RtcManager {
     _closed: boolean;
     analytics: P2PAnalytics;
     _rtcStatsDisconnectTimeout?: ReturnType<typeof setTimeout>;
-    _videoTrackIdByStreamId: Record<string, string>;
+    _videoTrackAndClientByStreamId: Record<string, { clientId: string; trackId: string }>;
 
     constructor({ selfId, room, emitter, serverSocket, webrtcProvider, features }: RtcManagerOptions) {
         const { name, session, iceServers, turnServers, mediaserverConfigTtlSeconds } = room;
@@ -126,7 +126,7 @@ export default class P2pRtcManager implements RtcManager {
         this._features = features || {};
         this._isAudioOnlyMode = false;
         this._closed = false;
-        this._videoTrackIdByStreamId = {};
+        this._videoTrackAndClientByStreamId = {};
 
         // Timeouts
         this._fetchMediaServersTimer = null;
@@ -635,7 +635,8 @@ export default class P2pRtcManager implements RtcManager {
                 });
                 return;
             }
-            if (event.track.kind === "video") this._videoTrackIdByStreamId[stream.id] = event.track.id;
+            if (event.track.kind === "video")
+                this._videoTrackAndClientByStreamId[stream.id] = { clientId, trackId: event.track.id };
             if (session.streamIds.indexOf(stream.id) === -1) {
                 session.streamIds.push(stream.id);
                 this._emit(CONNECTION_STATUS.EVENTS.STREAM_ADDED as string, {
@@ -1152,8 +1153,11 @@ export default class P2pRtcManager implements RtcManager {
             height: number;
         },
     ) {
-        const trackId = this._videoTrackIdByStreamId[streamId];
+        const { trackId, clientId } = this._videoTrackAndClientByStreamId[streamId];
         if (trackId) updateRenderedDimensions(trackId, { width, height, time: Date.now() });
+
+        // notify rtcstats for debugging & optimization
+        this.sendStatsCustomEvent("streamRender", { clientId, trackId, width, height, _time: Date.now() });
     }
 
     stopOrResumeAudio(/*{ enable }*/) {

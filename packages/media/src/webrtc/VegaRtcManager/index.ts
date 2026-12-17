@@ -1743,6 +1743,16 @@ export default class VegaRtcManager implements RtcManager {
             },
         );
 
+        // notify rtcstats for debugging & optimization
+        this.sendStatsCustomEvent("streamRender", {
+            clientId: consumer.appData?.sourceClientId,
+            trackId: consumer.track?.id,
+            width,
+            height,
+            layers: [spatialLayer, temporalLayer],
+            _time: Date.now(),
+        });
+
         if (consumer.appData.spatialLayer !== spatialLayer || consumer.appData.temporalLayer !== temporalLayer) {
             const previousSpatialLayer = consumer.appData.spatialLayer;
             const spatialLayerChanged = previousSpatialLayer !== spatialLayer;
