@@ -68,6 +68,7 @@ export interface SignalClient {
     externalId: string | null;
     isDialIn: boolean;
     isAudioRecorder: boolean;
+    isScreenshareAudioEnabled?: boolean;
 }
 
 export interface Spotlight {
