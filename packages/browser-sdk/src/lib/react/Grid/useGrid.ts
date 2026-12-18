@@ -34,10 +34,10 @@ function useGrid({
     includeIntegrations = false,
 }: Props = {}) {
     const [containerBounds, setContainerBounds] = React.useState({ width: 0, height: 0 });
-    const [isConstrained, setIsConstrained] = React.useState(false);
     const [clientAspectRatios, setClientAspectRatios] = React.useState<{ [key: string]: number }>({});
     const [maximizedCellId, setMaximizedCellId] = React.useState<string | null>(null);
     const [floatingCellId, setFloatingCellId] = React.useState<string | null>(null);
+    const isConstrained = enableConstrainedGrid && (containerBounds.width < 500 || containerBounds.height < 500);
     const gridClient = React.useContext(WherebyContext)?.getGrid();
     const {
         clientViewsInGrid,
@@ -55,7 +55,7 @@ function useGrid({
         enableSubgrid,
         maximizedCellId,
         floatingCellId,
-        isConstrained: !!enableConstrainedGrid && !!isConstrained,
+        isConstrained,
         includeIntegrations,
     });
 
@@ -133,14 +133,6 @@ function useGrid({
         return makeFrame(containerBounds);
     }, [containerBounds]);
 
-    React.useEffect(() => {
-        if (!enableConstrainedGrid) {
-            return;
-        }
-
-        setIsConstrained(containerBounds.width < 500 || containerBounds.height < 500);
-    }, [containerBounds, enableConstrainedGrid]);
-
     const videoStage = React.useMemo(() => {
         return calculateLayout({
             floatingVideo: cellViewsFloating[0],
@@ -161,6 +153,7 @@ function useGrid({
         cellViewsInSubgrid,
         gridGap,
         videoGridGap,
+        isConstrained,
     ]);
 
     const moveCell = React.useCallback(
