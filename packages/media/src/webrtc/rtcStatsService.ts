@@ -55,12 +55,31 @@ function rtcStatsConnection(wsURL: string, logger: any = console) {
     let featureFlags: string;
     let audioEnabled: any;
     let videoEnabled: any;
+    let lastGumVideoSuccessEvent: any;
+    let lastGumAudioSuccessEvent: any;
+    let lastGdmSuccessEvent: any;
 
     const connection = {
         connected: false,
         attemptedConnectedAtLeastOnce: false,
         trace: (...args: any) => {
             args.push(Date.now());
+
+            // keep track of last gUM success response for each kind
+            if (args[0] === "navigator.mediaDevices.getUserMediaOnSuccess") {
+                let hasAudio = false;
+                let hasVideo = false;
+                args[2]?.tracks?.forEach((track: any) => {
+                    if (track.kind === "audio") hasAudio = true;
+                    if (track.kind === "video") hasVideo = true;
+                });
+                if (hasAudio) lastGumAudioSuccessEvent = args;
+                if (hasVideo) lastGumVideoSuccessEvent = args;
+            }
+            // keep track of last gDM sucess response
+            if (args[0] === "navigator.mediaDevices.getDisplayMediaOnSuccess") {
+                lastGdmSuccessEvent = args;
+            }
 
             if (args[0] === "customEvent" && args[2].type === "roomSessionId") {
                 const oldRoomSessionIdValue = roomSessionId && roomSessionId[2].value.roomSessionId;
@@ -133,6 +152,40 @@ function rtcStatsConnection(wsURL: string, logger: any = console) {
             clearTimeout(reconnectTimeout);
             reconnectTimeout = undefined;
             ws?.close();
+        },
+        reconnectToUpdatedUrl: (oldUrl: string) => {
+            // close old connection if open
+            ws?.close();
+
+            // clear buffer as if any stored there they will be for previous room
+            // TODO: maybe handle network outage here if we care about missing events
+            // because of switching rooms while in network outage
+            buffer.length = 0;
+
+            // we mark session as a continuation from another session/room
+            // so we can understand why there might be gaps in data,
+            // .. like peer connection ids starting at higher than 0 (PC_0)
+            // we put it in buffer so that the initial connection events are sent first
+            // we could have added it to connectionInfo instead, but it will easier to spot as
+            // a sepearte event in legacy tooling
+            buffer.push(["switchedRoomUrl", null, { oldUrl }]);
+
+            // we reset connection counter, to make it room relative
+            clientInfo.connectionNumber = 0;
+
+            // we resend last captured getUserMedia and getDisplayMedia to new room and hope
+            // that will be enough for vast majority of cases.
+            // we would not like to send every gum/gdm, as it could be a lot
+            // it will not capture the correct event if the user is using the settings dialog without switching to new track
+            // ... as then it will not be the last that is used. but we accept that edge case for now
+            // TODO: maybe figure out which tracks are still in use and make sure we send gUM/gDM only for those
+            if (lastGumAudioSuccessEvent) buffer.push(lastGumAudioSuccessEvent);
+            if (lastGumVideoSuccessEvent && lastGumVideoSuccessEvent !== lastGumAudioSuccessEvent)
+                buffer.push(lastGumVideoSuccessEvent);
+            if (lastGdmSuccessEvent) buffer.push(lastGdmSuccessEvent);
+
+            // we dont auto connect to updated url, we let the other logic handle that when
+            // it thinks it is needed (next event probably)
         },
         connect: () => {
             clearTimeout(reconnectTimeout);
@@ -225,6 +278,7 @@ const noopServer = {
     trace: noop,
     close: noop,
     connect: noop,
+    reconnectToUpdatedUrl: noop,
 };
 
 // rtcstats relies on browser globals which aren't relevant in a
@@ -249,7 +303,18 @@ const rtcStats = {
     },
     server,
     setRoomUrl: (url: string | null) => {
-        roomUrl = url;
+        // ignore blank urls, we might come back to same url later
+        // meanwhile incoming events go to previous, or next room.
+        if (!url) return;
+
+        if (url !== roomUrl) {
+            const oldUrl = roomUrl;
+            roomUrl = url;
+            // we have previously captured events for another room
+            // so we need to reconnect with a different url and mark
+            // this as something that has continued from another room
+            if (oldUrl) server.reconnectToUpdatedUrl(oldUrl!);
+        }
     },
 };
 export default rtcStats;
