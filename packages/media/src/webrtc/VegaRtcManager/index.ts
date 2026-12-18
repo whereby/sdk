@@ -111,6 +111,7 @@ export default class VegaRtcManager implements RtcManager {
     _routerRtpCapabilities: RtpCapabilities | null;
     _sendTransport?: null | Transport<TransportAppData>;
     _receiveTransport?: null | Transport<TransportAppData>;
+    _receiveTransportReady: Promise<void>;
     _clientStates: Map<string, ClientState>;
     _streamIdToVideoConsumerId: any;
     _streamIdToVideoResolution: Map<string, { width: number; height: number }>;
@@ -206,6 +207,8 @@ export default class VegaRtcManager implements RtcManager {
 
         this._sendTransport = null;
         this._receiveTransport = null;
+        // replaced on each join by the receive transport's creation, so early consumers can wait for it
+        this._receiveTransportReady = Promise.resolve();
 
         // Mapped by clientId
         this._clientStates = new Map();
@@ -627,7 +630,11 @@ export default class VegaRtcManager implements RtcManager {
             // Re-apply audio-only mode, as the SFU does not keep it across reconnects
             if (this._isAudioOnlyMode) this._vegaConnection.message("enableAudioOnly");
 
-            await Promise.all([this._createTransport(true), this._createTransport(false)]);
+            const sendTransportReady = this._createTransport(true);
+            const receiveTransportReady = this._createTransport(false);
+            // enable early consumers to await the receive transport
+            this._receiveTransportReady = receiveTransportReady.catch(() => {});
+            await Promise.all([sendTransportReady, receiveTransportReady]);
 
             await Promise.all([this._sendMic(), this._sendWebcam(), this._sendScreenVideo(), this._sendScreenAudio()]);
         } catch (error: any) {
@@ -2089,6 +2096,8 @@ export default class VegaRtcManager implements RtcManager {
     async _onConsumerReady(options: ConsumerOptions<ConsumerAppData>) {
         logger.info("_onConsumerReady()", { id: options.id, producerId: options.producerId });
 
+        // the SFU can send consumerReady in the same socket read as the createTransport response
+        await this._receiveTransportReady;
         if (!this._receiveTransport || this._receiveTransport.closed) return;
 
         const transport = this._receiveTransport;
