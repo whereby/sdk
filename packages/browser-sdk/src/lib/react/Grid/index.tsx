@@ -1,4 +1,5 @@
 import * as React from "react";
+import { flushSync } from "react-dom";
 
 import { VideoView, VideoViewProps, WherebyVideoElement } from "../VideoView";
 import { ClientView, RoomIntegrationSessionView, debounce } from "@whereby.com/core";
@@ -290,12 +291,14 @@ function Grid({
         const resizeObserver = new ResizeObserver(
             debounce(
                 () => {
-                    setContainerBounds({
-                        width: gridRef.current?.clientWidth ?? 640,
-                        height: gridRef.current?.clientHeight ?? 480,
-                    });
+                    flushSync(() =>
+                        setContainerBounds({
+                            width: gridRef.current?.clientWidth ?? 640,
+                            height: gridRef.current?.clientHeight ?? 480,
+                        }),
+                    );
                 },
-                { delay: 60, edges: false },
+                { delay: 60, edges: true },
             ),
         );
         resizeObserver.observe(gridRef.current);

@@ -37,10 +37,12 @@ function renderGrid({
     numRunningIntegrations,
     spotlight,
     gridProps = {},
+    onCommit = () => {},
 }: {
     numRunningIntegrations: number;
     spotlight?: string;
     gridProps?: React.ComponentProps<typeof Grid>;
+    onCommit?: () => void;
 }) {
     const fakeGrid = new FakeGridClient();
     fakeGrid.setClientViews([0, 1, 2].map(makeParticipant));
@@ -63,10 +65,11 @@ function renderGrid({
 
     const result = render(
         <WherebyContext.Provider value={client}>
-            <Grid {...gridProps} />
+            <React.Profiler id="grid" onRender={onCommit}>
+                <Grid {...gridProps} />
+            </React.Profiler>
         </WherebyContext.Provider>,
     );
-    // The grid measures its container through a debounced ResizeObserver callback.
     act(() => {
         jest.advanceTimersByTime(100);
     });
@@ -76,19 +79,37 @@ function renderGrid({
 
 describe("VideoGrid", () => {
     const originalResizeObserver = global.ResizeObserver;
+    let containerSize = { width: 1280, height: 720 };
+    let resizeCallbacks = new Set<() => void>();
+
+    function resizeContainer(size: { width: number; height: number }) {
+        containerSize = size;
+        act(() => resizeCallbacks.forEach((callback) => callback()));
+    }
 
     beforeAll(() => {
         jest.useFakeTimers();
         global.ResizeObserver = class {
-            constructor(private callback: ResizeObserverCallback) {}
+            private notify: () => void;
+            constructor(callback: ResizeObserverCallback) {
+                this.notify = () => callback([], this as unknown as ResizeObserver);
+            }
             observe() {
-                this.callback([], this as unknown as ResizeObserver);
+                resizeCallbacks.add(this.notify);
+                setTimeout(() => resizeCallbacks.has(this.notify) && this.notify(), 0);
             }
             unobserve() {}
-            disconnect() {}
+            disconnect() {
+                resizeCallbacks.delete(this.notify);
+            }
         } as unknown as typeof ResizeObserver;
-        jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1280);
-        jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(720);
+        jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => containerSize.width);
+        jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => containerSize.height);
+    });
+
+    beforeEach(() => {
+        containerSize = { width: 1280, height: 720 };
+        resizeCallbacks = new Set();
     });
 
     afterAll(() => {
@@ -165,6 +186,87 @@ describe("VideoGrid", () => {
                 expect(box.style.width).toEqual("80px");
                 expect(box.style.height).toEqual("80px");
             });
+        });
+    });
+
+    describe("when the container resizes", () => {
+        const cellStyles = (container: HTMLElement) =>
+            Array.from(container.querySelectorAll("[data-cell-id]")).map((cell) => {
+                const content = cell.parentElement!;
+                return [content.parentElement!.style.cssText, content.style.cssText];
+            });
+
+        function settledLayout(size: { width: number; height: number }, gridProps: React.ComponentProps<typeof Grid>) {
+            containerSize = size;
+            const { container, unmount } = renderGrid({ numRunningIntegrations: 0, gridProps });
+            const layout = cellStyles(container);
+            unmount();
+            return layout;
+        }
+
+        function renderAt(size: { width: number; height: number }, gridProps: React.ComponentProps<typeof Grid>) {
+            containerSize = size;
+            const commits: ReturnType<typeof cellStyles>[] = [];
+            renderGrid({
+                numRunningIntegrations: 0,
+                gridProps,
+                onCommit: () => commits.push(cellStyles(document.body)),
+            });
+            commits.length = 0;
+            return { commits };
+        }
+
+        const settle = () => act(() => jest.advanceTimersByTime(100));
+        const gridProps = { enableSubgrid: false };
+
+        it("applies a single resize immediately, and only once", () => {
+            const expected = settledLayout({ width: 1280, height: 400 }, gridProps);
+            const { commits } = renderAt({ width: 1280, height: 720 }, gridProps);
+
+            resizeContainer({ width: 1280, height: 400 });
+            expect(commits).toEqual([expected]);
+
+            settle();
+            expect(commits).toEqual([expected]);
+        });
+
+        it("renders only the first and last resize of a burst", () => {
+            const first = settledLayout({ width: 1200, height: 720 }, gridProps);
+            const last = settledLayout({ width: 900, height: 720 }, gridProps);
+            const { commits } = renderAt({ width: 1280, height: 720 }, gridProps);
+
+            [1200, 1100, 1000, 900].forEach((width) => {
+                resizeContainer({ width, height: 720 });
+                act(() => jest.advanceTimersByTime(20));
+            });
+            expect(commits).toEqual([first]);
+
+            settle();
+            expect(commits).toEqual([first, last]);
+        });
+
+        it.each`
+            from   | to
+            ${800} | ${402}
+            ${402} | ${800}
+        `("switches layout mode in the same commit when going from $from to $to px wide", ({ from, to }) => {
+            const expected = settledLayout({ width: to, height: 874 }, gridProps);
+            const { commits } = renderAt({ width: from, height: 874 }, gridProps);
+
+            resizeContainer({ width: to, height: 874 });
+
+            expect(commits).toEqual([expected]);
+        });
+
+        it("keeps the unconstrained layout below 500 px with enableConstrainedGrid={false}", () => {
+            const props = { ...gridProps, enableConstrainedGrid: false };
+            const expected = settledLayout({ width: 402, height: 874 }, props);
+            const { commits } = renderAt({ width: 800, height: 874 }, props);
+
+            resizeContainer({ width: 402, height: 874 });
+
+            expect(commits).toEqual([expected]);
+            expect(expected).not.toEqual(settledLayout({ width: 402, height: 874 }, gridProps));
         });
     });
 
