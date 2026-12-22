@@ -22,7 +22,13 @@ import {
     socketReconnecting,
 } from "./signalConnection";
 import { selectDeviceId } from "./deviceCredentials";
-import { doSetDevice, selectIsCameraEnabled, selectIsMicrophoneEnabled, selectLocalMediaStream } from "./localMedia";
+import {
+    doSetDevice,
+    doSwitchLocalStream,
+    selectIsCameraEnabled,
+    selectIsMicrophoneEnabled,
+    selectLocalMediaStream,
+} from "./localMedia";
 import { doStartScreenshare, selectLocalScreenshareStream, stopScreenshare } from "./localScreenshare";
 import { selectRoomConnectionSessionId } from "./roomConnection/selectors";
 import { selectRoomMode } from "./room";
@@ -299,6 +305,21 @@ startAppListening({
 
         rtcStats.sendEvent("sfuServer", { sfuServer, _time: Date.now() });
         dispatch(updateReportedValues({ rtcEventName: "sfuServer", value: comparableValue }));
+    },
+});
+
+startAppListening({
+    matcher: isAnyOf(doSwitchLocalStream.fulfilled, doSwitchLocalStream.rejected),
+    effect: (action) => {
+        const ok = doSwitchLocalStream.fulfilled.match(action);
+        if (!ok && !doSwitchLocalStream.rejected.match(action)) return;
+        // no stream, so nothing was switched
+        if (ok && !action.payload) return;
+        rtcStats.sendEvent("localStreamSwitched", {
+            ok,
+            cause: action.meta.arg.cause ?? "user-switch",
+            _time: Date.now(),
+        });
     },
 });
 
