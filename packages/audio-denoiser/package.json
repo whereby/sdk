@@ -37,7 +37,7 @@
         "test:lint": "eslint src"
     },
     "devDependencies": {
-        "@rollup/plugin-url": "^8.0.2",
+        "@rollup/plugin-url": "^8.1.0",
         "@whereby.com/eslint-config": "workspace:*",
         "@whereby.com/jest-config": "workspace:*",
         "@whereby.com/prettier-config": "workspace:*",
