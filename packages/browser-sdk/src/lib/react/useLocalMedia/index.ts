@@ -41,6 +41,14 @@ export function useLocalMedia(
         (enabled?: boolean) => client.toggleWidescreenMode(enabled),
         [client],
     );
+    const switchCameraEffect = React.useCallback((effectId: string) => client.switchCameraEffect(effectId), [client]);
+    const switchCameraEffectCustom = React.useCallback(
+        (imageUrl: string) => client.switchCameraEffectCustom(imageUrl),
+        [client],
+    );
+    const clearCameraEffect = React.useCallback(() => client.clearCameraEffect(), [client]);
+    const enableAudioDenoiser = React.useCallback(() => client.enableAudioDenoiser(), [client]);
+    const disableAudioDenoiser = React.useCallback(() => client.disableAudioDenoiser(), [client]);
 
     return {
         state: localMediaState,
@@ -53,6 +61,11 @@ export function useLocalMedia(
             toggleHdModeEnabled: toggleHdMode,
             toggleLowDataModeEnabled: toggleLowDataMode,
             toggleWidescreenModeEnabled: toggleWidescreenMode,
+            switchCameraEffect,
+            switchCameraEffectCustom,
+            clearCameraEffect,
+            enableAudioDenoiser,
+            disableAudioDenoiser,
         },
     };
 }

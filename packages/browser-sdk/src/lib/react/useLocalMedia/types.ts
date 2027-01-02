@@ -9,6 +9,11 @@ interface LocalMediaActions {
     toggleHdModeEnabled: (enabled?: boolean) => void;
     toggleLowDataModeEnabled: (enabled?: boolean) => void;
     toggleWidescreenModeEnabled: (enabled?: boolean) => void;
+    switchCameraEffect: (effectId: string) => Promise<void>;
+    switchCameraEffectCustom: (imageUrl: string) => Promise<void>;
+    clearCameraEffect: () => Promise<void>;
+    enableAudioDenoiser: () => Promise<void>;
+    disableAudioDenoiser: () => Promise<void>;
 }
 
 export type UseLocalMediaResult = { state: LocalMediaState; actions: LocalMediaActions };

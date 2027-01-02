@@ -3,55 +3,43 @@
 Adds effects on top of camera stream.
 
 Provides a set of presets that can be used to add effects to a camera stream.
-This library is meant to be used alongside `@whereby.com/core`, or `@whereby.com/browser-sdk`.
-Static assets (images and webassembly files) are hosted on a CDN and loaded at runtime.
-
-## Installation
-
-```bash
-npm install @whereby.com/camera-effects
-```
-
-or
-
-```bash
-yarn add @whereby.com/camera-effects
-```
-
-or
-
-```bash
-pnpm add @whereby.com/camera-effects
-```
+`@whereby.com/core` and `@whereby.com/browser-sdk` use it; see Usage below.
+Static assets (images and webassembly files) are hosted on a CDN (`https://cdn.srv.whereby.com`)
+and loaded at runtime.
 
 ## Usage
 
+Don't install or import this package in your app. `@whereby.com/core` depends
+on it and loads it on demand, the first time an effect is turned on, so apps
+that don't use effects don't load it.
+
+Use it through the local media client instead:
+
+- `@whereby.com/browser-sdk/react`: `switchCameraEffect`, `switchCameraEffectCustom`
+  and `clearCameraEffect` in the actions of `useLocalMedia`, and `cameraEffectId`,
+  `isSwitchingCameraEffect` and `cameraEffectError` in its state. See the
+  [browser-sdk README](../browser-sdk/README.md#blur-background-and-noise-reduction).
+- `@whereby.com/core`: the same methods on `client.getLocalMedia()`.
+
 ```typescript
-    // Use alongside @whereby.com/core. Can also be used with @whereby.com/browser-sdk
-    import { WherebyClient } from "@whereby.com/core";
+import { WherebyClient, getUsableCameraEffectPresets } from "@whereby.com/core";
 
-    const client = new WherebyClient();
-    const roomConnection = client.getRoomConnection();
+const client = new WherebyClient();
+const localMedia = client.getLocalMedia();
 
-    // Join the room as usual
+await localMedia.startMedia({ audio: true, video: true });
 
-    // list of available effects
-    const [effectPresets, setEffectPresets] = useState<Array<string>>([]);
-
-   // Lazy-loaded and can be called when needed
-    async function loadBackgroundEffects() {
-        if (!showCameraEffects) return;
-
-        const { getUsablePresets } = await import("@whereby.com/camera-effects");
-        const usablePresets = getUsablePresets();
-        setEffectPresets(usablePresets);
+if ((await getUsableCameraEffectPresets()).includes("blur")) {
+    try {
+        await localMedia.switchCameraEffect("blur");
+    } catch (error) {
+        // The effect failed to start. The error is also in localMedia.getState().cameraEffectError
     }
-    
-    // Switch to the selected effect
-    async function setCameraEffect(effectPreset: string) {
-        await roomConnection.switchCameraEffect(effectPreset);
-    }
+}
 ```
+
+`getUsableCameraEffectPresets` lists the presets this browser can run. It's empty
+where camera effects can't run. Safari runs them when it has WebGL2.
 
 ## Development
 
